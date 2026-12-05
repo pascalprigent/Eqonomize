@@ -417,7 +417,7 @@ void CategoriesComparisonReport::sourceChanged(int i) {
 			if(current_account || !current_tag.isEmpty()) {
 				descriptionCombo->addItem(tr("All descriptions", "Referring to the transaction description property (transaction title/generic article name)"));
 				QMap<QString, QString> descriptions, payees;
-				bool b_income = false, b_expense = false;
+				bool b_income, b_expense;
 				for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
 					--it;
 					Transaction *trans = *it;
@@ -2073,7 +2073,7 @@ void CategoriesComparisonReport::updateTransactions() {
 		payeeCombo->blockSignals(true);
 		descriptionCombo->blockSignals(true);
 		QMap<QString, QString> descriptions, payees;
-		bool b_income = false, b_expense = false;
+		bool b_income, b_expense;
 		for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
 			--it;
 			Transaction *trans = *it;
