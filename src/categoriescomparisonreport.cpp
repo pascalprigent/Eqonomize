@@ -295,16 +295,18 @@ void CategoriesComparisonReport::resetOptions() {
 from_date = first_date.isValid() ? first_date : QDate::currentDate();
 to_date = QDate::currentDate();
 
-fromButton->setChecked(false);
-fromEdit->setEnabled(false);
-
-fromEdit->setDate(from_date);
-toEdit->setDate(to_date);
-
 settings.setValue("fromEnabled", false);
 settings.endGroup();
 	subsButton->setChecked(false);
 	columnsToggled(tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)), true);
+
+	// Reapply the default dates after columnsToggled(), which can change them.
+	from_date = first_date.isValid() ? first_date : QDate::currentDate();
+	to_date = QDate::currentDate();
+	fromButton->setChecked(false);
+	fromEdit->setEnabled(false);
+	fromEdit->setDate(from_date);
+	toEdit->setDate(to_date);
 	sourceCombo->setCurrentIndex(0);
 	sourceCombo->setCurrentIndex(1);
 	accountCombo->blockSignals(true);
@@ -1944,22 +1946,22 @@ void CategoriesComparisonReport::updateDisplay() {
 							}
 						}
 					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
+						outf << FIRST_COL << htmlize_string(account->nameWithParent()) << "</td>";
 						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account])) << "</b></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / days)) << "</b></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / months)) << "</b></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / years)) << "</b></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</b></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (values[account] / counts[account]))) << "</b></td>";
+						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account])) << "</td>"; col++;}
+						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / days)) << "</td>"; col++;}
+						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / months)) << "</td>"; col++;}
+						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / years)) << "</td>"; col++;}
+						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</td>"; col++;}
+						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (values[account] / counts[account]))) << "</td>";
 						if(i_months > 0) {
 							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(month_values[account][i])) << "</b></td>"; col++;
+								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(month_values[account][i])) << "</td>"; col++;
 							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account])) << "</b></td>"; col++;
+							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account])) << "</td>"; col++;
 						} else if(b_tags) {
 							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(tag_values[account][tags[i]])) << "</b></td>"; col++;
+								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(tag_values[account][tags[i]])) << "</td>"; col++;
 							}
 						}
 					}
@@ -2015,22 +2017,22 @@ void CategoriesComparisonReport::updateDisplay() {
 							}
 						}
 					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
+						outf << FIRST_COL << htmlize_string(account->nameWithParent()) << "</td>";
 						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account])) << "</b></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / days)) << "</b></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / months)) << "</b></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / years)) << "</b></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</b></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (-values[account] / counts[account]))) << "</b></td>";
+						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account])) << "</td>"; col++;}
+						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account] / days)) << "</td>"; col++;}
+						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account] / months)) << "</td>"; col++;}
+						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account] / years)) << "</td>"; col++;}
+						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</td>"; col++;}
+						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (-values[account] / counts[account]))) << "</td>";
 						if(i_months > 0) {
 							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-month_values[account][i])) << "</b></td>"; col++;
+								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-month_values[account][i])) << "</td>"; col++;
 							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account])) << "</b></td>"; col++;
+							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account])) << "</td>"; col++;
 						} else if(b_tags) {
 							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-tag_values[account][tags[i]])) << "</b></td>"; col++;
+								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-tag_values[account][tags[i]])) << "</td>"; col++;
 							}
 						}
 					}
