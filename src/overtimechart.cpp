@@ -376,12 +376,7 @@ void OverTimeChart::resetDate() {
 
 	start_date = budget->budgetDateToMonth(start_date);
 
-	end_date = QDate::currentDate().addDays(-1);
-
-	if(!budget->isLastBudgetDay(end_date)) {
-		end_date = budget->lastBudgetDay(end_date);
-		budget->addBudgetMonthsSetLast(end_date, -1);
-	}
+	end_date = budget->lastBudgetDay(QDate::currentDate());
 
 	if(end_date < start_date || budget->isSameBudgetMonth(start_date, end_date)) {
 		end_date = budget->lastBudgetDay(QDate::currentDate());
@@ -3236,7 +3231,7 @@ void OverTimeChart::updateDisplay() {
 		}
 		case -2: {
 			if(current_assets) title_string = tr("Value: %1").arg(current_assets->name());
-			else title_string = tr("Assets & Liabilities");
+			else title_string = tr("Solde global");
 			break;
 		}
 		case -1: {
