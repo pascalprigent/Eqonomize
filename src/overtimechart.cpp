@@ -350,7 +350,7 @@ void OverTimeChart::resetOptions() {
 	sourceCombo->blockSignals(true);
 	sourceCombo->setCurrentIndex(4);
 	sourceCombo->blockSignals(false);
-	sourceChanged(0);
+	sourceChanged(4);
 	resetDate();
 
 }
