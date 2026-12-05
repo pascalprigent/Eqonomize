@@ -93,9 +93,33 @@ CategoriesComparisonReport::CategoriesComparisonReport(Budget *budg, QWidget *pa
 	QWidget *settingsWidget = new QWidget(this);
 	QGridLayout *settingsLayout = new QGridLayout(settingsWidget);
 
- 	settingsLayout->addWidget(new QLabel(tr("Source:"), settingsWidget), 0, 0);
-    QHBoxLayout *sourceLayout = new QHBoxLayout();
-    settingsLayout->addLayout(sourceLayout, 0, 1);
+	settingsLayout->addWidget(new QLabel(tr("Source:"), settingsWidget), 0, 0);
+	QHBoxLayout *sourceLayout = new QHBoxLayout();
+	settingsLayout->addLayout(sourceLayout, 0, 1);
+	sourceCombo = new QComboBox(settingsWidget);
+	sourceCombo->setEditable(false);
+	sourceCombo->addItem(tr("All Categories, excluding subcategories"));
+	sourceCombo->addItem(tr("All Categories, including subcategories"));
+	sourceCombo->addItem(tr("All Tags"));
+	if(b_extra) {
+		sourceCombo->addItem(tr("All Payees and Payers"));
+		first_source_account_index = 4;
+	} else {
+		first_source_account_index = 3;
+	}
+	for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
+		Account *account = *it;
+		sourceCombo->addItem(tr("Expenses: %1").arg(account->nameWithParent()));
+	}
+	for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
+		Account *account = *it;
+		sourceCombo->addItem(tr("Incomes: %1").arg(account->nameWithParent()));
+	}
+	for(int i2 = 0; i2 < budget->tags.count(); i2++) {
+		sourceCombo->addItem(tr("Tag: %1").arg(budget->tags[i2]));
+	}
+	sourceLayout->addWidget(sourceCombo);
+	sourceLayout->setStretchFactor(sourceCombo, 2);
 
 	accountCombo = new AccountsCombo(budget, settingsWidget, true);
 	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
@@ -281,6 +305,7 @@ settings.setValue("fromEnabled", false);
 settings.endGroup();
 	subsButton->setChecked(false);
 	columnsToggled(tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)), true);
+	sourceCombo->setCurrentIndex(0);
 	sourceCombo->setCurrentIndex(1);
 	accountCombo->blockSignals(true);
 	accountCombo->deselectAll();
@@ -2179,4 +2204,3 @@ void CategoriesComparisonReport::updateAccounts() {
 		updateDisplay();
 	}
 }
-
