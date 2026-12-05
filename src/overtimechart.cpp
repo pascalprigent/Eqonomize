@@ -348,7 +348,7 @@ void OverTimeChart::resetOptions() {
 	accountCombo->setCurrentIndex(0);
 	accountCombo->blockSignals(false);
 	sourceCombo->blockSignals(true);
-	sourceCombo->setCurrentIndex(0);
+	sourceCombo->setCurrentIndex(4);
 	sourceCombo->blockSignals(false);
 	sourceChanged(0);
 	resetDate();
