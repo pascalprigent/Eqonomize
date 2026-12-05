@@ -1919,7 +1919,7 @@ void CategoriesComparisonReport::updateDisplay() {
 							}
 						}
 					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
+						outf << FIRST_COL << htmlize_string(account->nameWithParent()) << "</td>";
 						col = 1;
 						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account])) << "</td>"; col++;}
 						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / days)) << "</td>"; col++;}
@@ -1990,7 +1990,7 @@ void CategoriesComparisonReport::updateDisplay() {
 							}
 						}
 					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
+						outf << FIRST_COL << htmlize_string(account->nameWithParent()) << "</td>";
 						col = 1;
 						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account])) << "</td>"; col++;}
 						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(-values[account] / days)) << "</td>"; col++;}
