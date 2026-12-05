@@ -93,8 +93,9 @@ CategoriesComparisonReport::CategoriesComparisonReport(Budget *budg, QWidget *pa
 	QWidget *settingsWidget = new QWidget(this);
 	QGridLayout *settingsLayout = new QGridLayout(settingsWidget);
 
-	settingsLayout->addWidget(new QLabel(tr("Source:"), settingsWidget), 0, 0);
-
+ 	settingsLayout->addWidget(new QLabel(tr("Source:"), settingsWidget), 0, 0);
+    QHBoxLayout *sourceLayout = new QHBoxLayout();
+    settingsLayout->addLayout(sourceLayout, 0, 1);
 
 	accountCombo = new AccountsCombo(budget, settingsWidget, true);
 	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
