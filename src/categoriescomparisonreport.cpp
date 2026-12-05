@@ -681,7 +681,7 @@ void CategoriesComparisonReport::periodSelected(QAction *a) {
 void CategoriesComparisonReport::fromToggled(bool b) {
 	fromEdit->setEnabled(b);
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonChart");
+	settings.beginGroup("CategoriesComparisonReport");
 	settings.setValue("fromEnabled", b);
 	settings.endGroup();
 }
