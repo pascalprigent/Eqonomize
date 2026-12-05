@@ -1,0 +1,48 @@
+
+name: Build Eqonomize for Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download source code
+        uses: actions/checkout@v4
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: 'qtcharts'
+
+      - name: Compile Eqonomize
+        shell: cmd
+        run: |
+          lrelease Eqonomize.pro
+          qmake CONFIG+=release COMPILE_RESOURCES=yes INSTALL_THEME_ICONS=no
+          nmake
+
+      - name: Prepare Windows application
+        shell: cmd
+        run: |
+          mkdir package
+          copy eqonomize.exe package\
+          windeployqt --release --compiler-runtime --dir package eqonomize.exe
+
+      - name: Upload Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eqonomize-Windows
+          path: package/
+          if-no-files-found: error
