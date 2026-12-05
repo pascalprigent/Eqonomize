@@ -635,7 +635,7 @@ void CategoriesComparisonReport::periodSelected(QAction *a) {
 	}
 	QDate curdate = QDate::currentDate();
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonChart");
+	settings.beginGroup("CategoriesComparisonReport");
 	if(a == ActionP_cbm) {
 		from_date = budget->firstBudgetDay(curdate);
 		to_date = curdate;
