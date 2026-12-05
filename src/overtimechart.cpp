@@ -49,6 +49,7 @@
 #include <QHBoxLayout>
 #include <qimage.h>
 #include <QImageWriter>
+#include <QLocale>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
@@ -3431,11 +3432,11 @@ void OverTimeChart::updateDisplay() {
 				if(current_source2 == -2) budget->addBudgetMonthsSetFirst(displayed_date, 1);
 				if(budget->budgetMonth(axis_date) == 1) {
 					if(month_shown) unique_s += " ";
-					if((includes_budget || includes_scheduled) && next_axis_date > imonth) c_axisX->append(budget->budgetDateToMonth(displayed_date).toString("MMM*<br>yyyy"), DATE_TO_MSECS(axis_date));
-					else c_axisX->append(budget->budgetDateToMonth(displayed_date).toString("MMM<br>yyyy"), DATE_TO_MSECS(axis_date));
+					if((includes_budget || includes_scheduled) && next_axis_date > imonth) c_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(displayed_date), "MMM*<br>yyyy"), DATE_TO_MSECS(axis_date));
+					else c_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(displayed_date), "MMM<br>yyyy"), DATE_TO_MSECS(axis_date));
 				} else {
-					if((includes_budget || includes_scheduled) && next_axis_date > imonth) c_axisX->append(budget->budgetDateToMonth(displayed_date).toString("MMM*%1").arg(unique_s), DATE_TO_MSECS(axis_date));
-					else c_axisX->append(budget->budgetDateToMonth(displayed_date).toString("MMM%1").arg(unique_s), DATE_TO_MSECS(axis_date));
+					if((includes_budget || includes_scheduled) && next_axis_date > imonth) c_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(displayed_date), "MMM*%1").arg(unique_s), DATE_TO_MSECS(axis_date));
+					else c_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(displayed_date), "MMM%1").arg(unique_s), DATE_TO_MSECS(axis_date));
 				}
 				month_shown = true;
 				axis_date = next_axis_date;
@@ -3456,8 +3457,8 @@ void OverTimeChart::updateDisplay() {
 				else bc_axisX->append(type != 4 ? budget->budgetDateToMonth(axis_date).toString("yyyy") : budget->budgetYearString(axis_date, true));
 			} else {
 				budget->addBudgetMonthsSetFirst(next_axis_date, chart_type == 3 ? -1 : 1);
-				if((includes_budget || includes_scheduled) && next_axis_date > imonth) bc_axisX->append(budget->budgetDateToMonth(axis_date).toString("MMMM*"));
-				else bc_axisX->append(budget->budgetDateToMonth(axis_date).toString("MMMM"));
+				if((includes_budget || includes_scheduled) && next_axis_date > imonth) bc_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(axis_date), "MMMM*"));
+				else bc_axisX->append(QLocale(QLocale::French).toString(budget->budgetDateToMonth(axis_date), "MMMM"));
 			}
 			axis_date = next_axis_date;
 		}
@@ -4571,7 +4572,7 @@ void OverTimeChart::onSeriesHovered(bool state, int index, QBarSet *set) {
 				if(valueGroup->checkedId() == 4 && yearlyButton->isEnabled()) date = saved_first_date.addYears(index);
 				else date = saved_first_date.addMonths(index);
 			}
-			item->setText(tr("%1\nValue: %2\nDate: %3").arg(set->label()).arg(valueGroup->checkedId() == 2 ? budget->formatValue(set->at(index), 0) : currency->formatValue(set->at(index))).arg(valueGroup->checkedId() == 4 ? budget->budgetYearString(date) : budget->budgetDateToMonth(date).toString(tr("MMMM yyyy", "Month and year"))));
+			item->setText(tr("%1\nValue: %2\nDate: %3").arg(set->label()).arg(valueGroup->checkedId() == 2 ? budget->formatValue(set->at(index), 0) : currency->formatValue(set->at(index))).arg(valueGroup->checkedId() == 4 ? budget->budgetYearString(date) : QLocale(QLocale::French).toString(budget->budgetDateToMonth(date), tr("MMMM yyyy", "Month and year"))));
 		}
 		item->setAnchor(pos);
 		item->setPos(pos + QPoint(10, -50));
@@ -4618,7 +4619,7 @@ void OverTimeChart::onSeriesHovered(const QPointF &value, bool state) {
 		Currency *currency = budget->defaultCurrency();
 		if(selectedAccount()) currency = selectedAccount()->currency();
 		if(current_source == -2 || current_source == 98) item->setText(tr("%1\nValue: %2\nDate: %3").arg(series->name()).arg(valueGroup->checkedId() == 2 ? budget->formatValue(value_y, 0) : currency->formatValue(value_y)).arg(QLocale().toString(valueGroup->checkedId() == 4 && yearlyButton->isEnabled() ? budget->lastBudgetDayOfYear(date) : budget->lastBudgetDay(date), QLocale::ShortFormat)));
-		else item->setText(tr("%1\nValue: %2\nDate: %3").arg(series->name()).arg(valueGroup->checkedId() == 2 ? budget->formatValue(value_y, 0) : currency->formatValue(value_y)).arg(valueGroup->checkedId() == 4 ? budget->budgetYearString(date) : budget->budgetDateToMonth(date).toString(tr("MMMM yyyy", "Month and year"))));
+		else item->setText(tr("%1\nValue: %2\nDate: %3").arg(series->name()).arg(valueGroup->checkedId() == 2 ? budget->formatValue(value_y, 0) : currency->formatValue(value_y)).arg(valueGroup->checkedId() == 4 ? budget->budgetYearString(date) : QLocale(QLocale::French).toString(budget->budgetDateToMonth(date), tr("MMMM yyyy", "Month and year"))));
 		item->setAnchor(pos);
 		item->setPos(pos + QPoint(10, -50));
 		item->setZValue(11);
