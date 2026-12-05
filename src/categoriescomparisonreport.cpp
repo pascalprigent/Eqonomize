@@ -305,7 +305,7 @@ settings.setValue("fromEnabled", false);
 settings.endGroup();
 	subsButton->setChecked(false);
 	columnsToggled(tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)), true);
-	sourceCombo->setCurrentIndex(0);
+	sourceCombo->setCurrentIndex(1);
 	accountCombo->blockSignals(true);
 	accountCombo->deselectAll();
 	accountCombo->blockSignals(false);
