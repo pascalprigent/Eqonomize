@@ -8265,12 +8265,6 @@ void Eqonomize::setupActions() {
 	ActionSelectLang = new QActionGroup(this);
 	ActionSelectLang->setObjectName("select_language");
 	QAction *action_lang;
-	NEW_RADIO_ACTION(action_lang, tr("Default"), ActionSelectLang);
-	action_lang->setData(QString(""));
-	connect(action_lang, SIGNAL(triggered()), this, SLOT(languageSelected()));
-	NEW_RADIO_ACTION(action_lang, "English", ActionSelectLang);
-	action_lang->setData(QString("en"));
-	connect(action_lang, SIGNAL(triggered()), this, SLOT(languageSelected()));
 	QDir langdir(TRANSLATIONS_DIR);
 	QStringList langfiles = langdir.entryList(QDir::Files, QDir::Name);
 	for(int i = 0; i < langfiles.size(); i++) {
