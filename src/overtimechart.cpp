@@ -376,12 +376,14 @@ void OverTimeChart::resetDate() {
 
 	start_date = budget->budgetDateToMonth(start_date);
 
-	end_date = budget->lastBudgetDay(QDate::currentDate());
+	// Set the end date to the previous budget month.
+	end_date = budget->firstBudgetDay(QDate::currentDate());
+	budget->addBudgetMonthsSetFirst(end_date, -1);
 
 	if(end_date < start_date || budget->isSameBudgetMonth(start_date, end_date)) {
-		end_date = budget->lastBudgetDay(QDate::currentDate());
+		end_date = budget->firstBudgetDay(QDate::currentDate());
+		budget->addBudgetMonthsSetFirst(end_date, -1);
 	}
-	end_date = budget->firstBudgetDay(end_date);
 
 	start_date = budget->budgetDateToMonth(start_date);
 	end_date = budget->budgetDateToMonth(end_date);
