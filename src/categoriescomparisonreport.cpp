@@ -295,7 +295,7 @@ void CategoriesComparisonReport::resetOptions() {
 from_date = first_date.isValid() ? first_date : QDate::currentDate();
 to_date = QDate::currentDate();
 
-settings.setValue("fromEnabled", True);
+settings.setValue("fromEnabled", true);
 settings.endGroup();
 	subsButton->setChecked(false);
 	columnsToggled(tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)), true);
@@ -303,8 +303,8 @@ settings.endGroup();
 	// Reapply the default dates after columnsToggled(), which can change them.
 	from_date = first_date.isValid() ? first_date : QDate::currentDate();
 	to_date = QDate::currentDate();
-	fromButton->setChecked(True);
-	fromEdit->setEnabled(True);
+	fromButton->setChecked(true);
+	fromEdit->setEnabled(true);
 	fromEdit->setDate(from_date);
 	toEdit->setDate(to_date);
 	sourceCombo->setCurrentIndex(0);
