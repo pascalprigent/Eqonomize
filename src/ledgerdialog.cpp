@@ -279,8 +279,6 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QHBoxLayout *reconcileClosingFrameLayout = new QHBoxLayout(reconcileClosingFrame);
 	reconcileClosingFrameLayout->setContentsMargins(4, 1, 4, 1);
 	reconcileClosingFrameLayout->setSpacing(8);
-	reconcileBClosingLabel = new QLabel(reconcileClosingFrame);
-	reconcileClosingFrameLayout->addWidget(reconcileBClosingLabel);
 	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
 	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
 	reconcileLayout->addWidget(reconcileClosingFrame, 0, 3, 1, 2);
@@ -554,7 +552,6 @@ void LedgerDialog::updateReconciliationStatLabels() {
 	if(!labelTransferColor.isValid()) labelTransferColor = createTransferColor(reconcileRClosingLabel);
 	reconcileROpeningLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_op, account->currency())).arg(format_diff_value(d_rec_op - reconcileOpeningEdit->value(), account->currency())));
 	reconcileRClosingLabel->setText(tr("Rapproché: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
-	reconcileBClosingLabel->setText(tr("Solde : %1 (%2)", "Accounting context").arg(format_value(d_book_cl, account->currency())).arg(format_diff_value(d_book_cl - reconcileClosingEdit->value(), account->currency())));
 	reconcileBOpeningLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_op, account->currency())).arg(format_diff_value(d_book_op - reconcileOpeningEdit->value(), account->currency())));
 }
 void LedgerDialog::popupListMenu(const QPoint &p) {
