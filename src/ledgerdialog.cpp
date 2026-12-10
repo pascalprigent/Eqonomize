@@ -418,7 +418,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 		transactionsView->header()->restoreState(settings.value("Ledger/listState", QByteArray()).toByteArray());
 	}
 	transactionsView->header()->setSectionsMovable(true);
-	b_ascending = settings.value("Ledger/ascending", true).toBool();
+	b_ascending = settings.value("Ledger/ascending", false).toBool();
 	if(dialog_size.isValid()) {
 		resize(dialog_size);
 	}
