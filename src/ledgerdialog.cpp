@@ -279,7 +279,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
          reconcileRClosingLabel = new QLabel(this);
          reconcileLayout->addWidget(reconcileRClosingLabel, 0, 0);
 
-	reconcileLayout->addWidget(reconcileClosingFrame, 0, 0);
+	reconcileLayout->addWidget(reconcileRClosingLabel, 0, 0);
 	reconcileLayout->setColumnStretch(0, 1);
 	reconcileLayout->setHorizontalSpacing(12);
 	reconcileWidget->setLayout(reconcileLayout);
