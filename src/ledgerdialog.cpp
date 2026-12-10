@@ -42,6 +42,7 @@
 #include <QLineEdit>
 #include <QUrl>
 #include <QFileDialog>
+#include <QFrame>
 #include <QSaveFile>
 #include <QTemporaryFile>
 #include <QMimeDatabase>
@@ -280,10 +281,16 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileLayout->addWidget(reconcileEndEdit, 2, 1);
 	reconcileClosingEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
 	reconcileLayout->addWidget(reconcileClosingEdit, 2, 2);
-	reconcileBClosingLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileBClosingLabel, 2, 3);
-	reconcileRClosingLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileRClosingLabel, 2, 4);
+	QFrame *reconcileClosingFrame = new QFrame(this);
+	reconcileClosingFrame->setFrameShape(QFrame::Box);
+	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
+	QHBoxLayout *reconcileClosingFrameLayout = new QHBoxLayout(reconcileClosingFrame);
+	reconcileClosingFrameLayout->setContentsMargins(6, 2, 6, 2);
+	reconcileBClosingLabel = new QLabel(reconcileClosingFrame);
+	reconcileClosingFrameLayout->addWidget(reconcileBClosingLabel);
+	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
+	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
+	reconcileLayout->addWidget(reconcileClosingFrame, 2, 3, 1, 2);
 	reconcileLayout->setColumnStretch(0, 0);
 	reconcileLayout->setColumnStretch(1, 1);
 	reconcileLayout->setColumnStretch(2, 1);
@@ -964,7 +971,9 @@ void LedgerDialog::saveView() {
 	if((fileDialog.selectedNameFilter() == csv_filter || db.mimeTypeForFile(url, QMimeDatabase::MatchExtension) == db.mimeTypeForName("text/csv")) && db.mimeTypeForFile(url, QMimeDatabase::MatchExtension) != db.mimeTypeForName("text/html")) filetype = 'c';
 	QSaveFile ofile(url);
 	ofile.setDirectWriteFallback(true);
-	if(!ofile.open(QIODevice::WriteOnly)) {
+	ofile.open(QIODevice::WriteOnly);
+	if(!ofile.isOpen()) {
+		ofile.cancelWriting();
 		QMessageBox::critical(this, tr("Error"), tr("Couldn't open file for writing."));
 		return;
 	}
