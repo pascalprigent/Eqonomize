@@ -255,7 +255,8 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	findbox->addWidget(searchPreviousButton);
 	topbox->addLayout(findbox);
 	topbox->addStretch(1);
-        reconcileWidget = new QFrame(this);
+
+	reconcileWidget = new QFrame(this);
 	QGridLayout *reconcileLayout = new QGridLayout;
 	reconcileStartEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
 	reconcileStartEdit->hide();
@@ -267,12 +268,13 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileROpeningLabel->hide();
 	reconcileChangeEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
 	reconcileChangeEdit->hide();
-	reconcileLayout->addWidget(new QLabel(tr("Closing balance:", "Accounting context")), 0, 0);
+
+	// Conservés hors layout pour ne pas casser les calculs existants
 	reconcileEndEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
-	reconcileEndEdit->setCalendarPopup(true);
-	reconcileLayout->addWidget(reconcileEndEdit, 0, 1);
+	reconcileEndEdit->hide();
 	reconcileClosingEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileLayout->addWidget(reconcileClosingEdit, 0, 2);
+	reconcileClosingEdit->hide();
+
 	QFrame *reconcileClosingFrame = new QFrame(this);
 	reconcileClosingFrame->setFrameShape(QFrame::Box);
 	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
@@ -281,15 +283,13 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileClosingFrameLayout->setSpacing(8);
 	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
 	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
-	reconcileLayout->addWidget(reconcileClosingFrame, 0, 3, 1, 2);
-	reconcileLayout->setColumnStretch(0, 0);
-	reconcileLayout->setColumnStretch(1, 1);
-	reconcileLayout->setColumnStretch(2, 1);
-	reconcileLayout->setColumnStretch(3, 0);
-	reconcileLayout->setColumnStretch(4, 3);
+
+	reconcileLayout->addWidget(reconcileClosingFrame, 0, 0);
+	reconcileLayout->setColumnStretch(0, 1);
 	reconcileLayout->setHorizontalSpacing(12);
 	reconcileWidget->setLayout(reconcileLayout);
 	box1->addWidget(reconcileWidget);
+
 	QHBoxLayout *box2 = new QHBoxLayout();
 	box1->addLayout(box2);
 	QVBoxLayout *box3 = new QVBoxLayout();
@@ -1915,3 +1915,4 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
+```[cite: 2]
