@@ -275,14 +275,9 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileClosingEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
 	reconcileClosingEdit->hide();
 
-	QFrame *reconcileClosingFrame = new QFrame(this);
-	reconcileClosingFrame->setFrameShape(QFrame::Box);
-	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
-	QHBoxLayout *reconcileClosingFrameLayout = new QHBoxLayout(reconcileClosingFrame);
-	reconcileClosingFrameLayout->setContentsMargins(4, 1, 4, 1);
-	reconcileClosingFrameLayout->setSpacing(8);
-	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
-	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
+        // Affichage de Rapproché sans encadrement
+         reconcileRClosingLabel = new QLabel(this);
+         reconcileLayout->addWidget(reconcileRClosingLabel, 0, 0);
 
 	reconcileLayout->addWidget(reconcileClosingFrame, 0, 0);
 	reconcileLayout->setColumnStretch(0, 1);
