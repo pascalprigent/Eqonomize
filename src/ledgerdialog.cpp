@@ -286,7 +286,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
 	QHBoxLayout *reconcileClosingFrameLayout = new QHBoxLayout(reconcileClosingFrame);
 	reconcileClosingFrameLayout->setContentsMargins(4, 1, 4, 1);
-	reconcileClosingFrameLayout->setSpacing(8);
+	reconcileClosingFrameLayout->setSpacing(4);
 	reconcileBClosingLabel = new QLabel(reconcileClosingFrame);
 	reconcileClosingFrameLayout->addWidget(reconcileBClosingLabel);
 	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
@@ -563,7 +563,7 @@ void LedgerDialog::updateReconciliationStatLabels() {
 	if(!labelTransferColor.isValid()) labelTransferColor = createTransferColor(reconcileRChangeLabel);
 	reconcileRChangeLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl - d_rec_op, account->currency())).arg(format_diff_value(d_rec_cl - d_rec_op - reconcileChangeEdit->value(), account->currency())));
 	reconcileROpeningLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_op, account->currency())).arg(format_diff_value(d_rec_op - reconcileOpeningEdit->value(), account->currency())));
-	reconcileRClosingLabel->setText(tr("RapprochÃ© : %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
+	reconcileRClosingLabel->setText(tr("Reconciled : %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
 	reconcileBChangeLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_cl - d_book_op, account->currency())).arg(format_diff_value(d_book_cl - d_book_op - reconcileChangeEdit->value(), account->currency())));
 	reconcileBClosingLabel->setText(tr("Solde : %1 (%2)", "Accounting context").arg(format_value(d_book_cl, account->currency())).arg(format_diff_value(d_book_cl - reconcileClosingEdit->value(), account->currency())));
 	reconcileBOpeningLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_op, account->currency())).arg(format_diff_value(d_book_op - reconcileOpeningEdit->value(), account->currency())));
