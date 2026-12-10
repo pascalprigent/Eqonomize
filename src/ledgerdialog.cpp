@@ -255,27 +255,24 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	findbox->addWidget(searchPreviousButton);
 	topbox->addLayout(findbox);
 	topbox->addStretch(1);
-
-	reconcileWidget = new QFrame(this);
+        reconcileWidget = new QFrame(this);
 	QGridLayout *reconcileLayout = new QGridLayout;
-	reconcileLayout->addWidget(new QLabel(tr("Opening balance:", "Accounting context")), 0, 0);
 	reconcileStartEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
-	reconcileStartEdit->setCalendarPopup(true);
-	reconcileLayout->addWidget(reconcileStartEdit, 0, 1);
+	reconcileStartEdit->hide();
 	reconcileOpeningEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileLayout->addWidget(reconcileOpeningEdit, 0, 2);
+	reconcileOpeningEdit->hide();
 	reconcileBOpeningLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileBOpeningLabel, 0, 3);
+	reconcileBOpeningLabel->hide();
 	reconcileROpeningLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileROpeningLabel, 0, 4);
+	reconcileROpeningLabel->hide();
 	reconcileChangeEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
 	reconcileChangeEdit->hide();
-	reconcileLayout->addWidget(new QLabel(tr("Closing balance:", "Accounting context")), 2, 0);
+	reconcileLayout->addWidget(new QLabel(tr("Closing balance:", "Accounting context")), 0, 0);
 	reconcileEndEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
 	reconcileEndEdit->setCalendarPopup(true);
-	reconcileLayout->addWidget(reconcileEndEdit, 2, 1);
+	reconcileLayout->addWidget(reconcileEndEdit, 0, 1);
 	reconcileClosingEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileLayout->addWidget(reconcileClosingEdit, 2, 2);
+	reconcileLayout->addWidget(reconcileClosingEdit, 0, 2);
 	QFrame *reconcileClosingFrame = new QFrame(this);
 	reconcileClosingFrame->setFrameShape(QFrame::Box);
 	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
@@ -286,7 +283,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileClosingFrameLayout->addWidget(reconcileBClosingLabel);
 	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
 	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
-	reconcileLayout->addWidget(reconcileClosingFrame, 2, 3, 1, 2);
+	reconcileLayout->addWidget(reconcileClosingFrame, 0, 3, 1, 2);
 	reconcileLayout->setColumnStretch(0, 0);
 	reconcileLayout->setColumnStretch(1, 1);
 	reconcileLayout->setColumnStretch(2, 1);
@@ -295,7 +292,6 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileLayout->setHorizontalSpacing(12);
 	reconcileWidget->setLayout(reconcileLayout);
 	box1->addWidget(reconcileWidget);
-
 	QHBoxLayout *box2 = new QHBoxLayout();
 	box1->addLayout(box2);
 	QVBoxLayout *box3 = new QVBoxLayout();
