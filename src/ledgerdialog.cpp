@@ -258,22 +258,18 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 
 	reconcileWidget = new QFrame(this);
 	QGridLayout *reconcileLayout = new QGridLayout;
+	reconcileLayout->addWidget(new QLabel(tr("Opening balance:", "Accounting context")), 0, 0);
 	reconcileStartEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
 	reconcileStartEdit->setCalendarPopup(true);
-	reconcileStartEdit->hide();
+	reconcileLayout->addWidget(reconcileStartEdit, 0, 1);
 	reconcileOpeningEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileOpeningEdit->hide();
+	reconcileLayout->addWidget(reconcileOpeningEdit, 0, 2);
 	reconcileBOpeningLabel = new QLabel(this);
-	reconcileBOpeningLabel->hide();
+	reconcileLayout->addWidget(reconcileBOpeningLabel, 0, 3);
 	reconcileROpeningLabel = new QLabel(this);
-	reconcileROpeningLabel->hide();
-	reconcileLayout->addWidget(new QLabel(tr("Change:", "Accounting context")), 1, 0);
+	reconcileLayout->addWidget(reconcileROpeningLabel, 0, 4);
 	reconcileChangeEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileLayout->addWidget(reconcileChangeEdit, 1, 2);
-	reconcileBChangeLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileBChangeLabel, 1, 3);
-	reconcileRChangeLabel = new QLabel(this);
-	reconcileLayout->addWidget(reconcileRChangeLabel, 1, 4);
+	reconcileChangeEdit->hide();
 	reconcileLayout->addWidget(new QLabel(tr("Closing balance:", "Accounting context")), 2, 0);
 	reconcileEndEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
 	reconcileEndEdit->setCalendarPopup(true);
@@ -283,7 +279,6 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QFrame *reconcileClosingFrame = new QFrame(this);
 	reconcileClosingFrame->setFrameShape(QFrame::Box);
 	reconcileClosingFrame->setFrameShadow(QFrame::Plain);
-	reconcileClosingFrame->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 	QHBoxLayout *reconcileClosingFrameLayout = new QHBoxLayout(reconcileClosingFrame);
 	reconcileClosingFrameLayout->setContentsMargins(4, 1, 4, 1);
 	reconcileClosingFrameLayout->setSpacing(8);
@@ -291,15 +286,16 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileClosingFrameLayout->addWidget(reconcileBClosingLabel);
 	reconcileRClosingLabel = new QLabel(reconcileClosingFrame);
 	reconcileClosingFrameLayout->addWidget(reconcileRClosingLabel);
-	reconcileLayout->addWidget(reconcileClosingFrame, 2, 3, 1, 1, Qt::AlignLeft);
+	reconcileLayout->addWidget(reconcileClosingFrame, 2, 3, 1, 2);
 	reconcileLayout->setColumnStretch(0, 0);
 	reconcileLayout->setColumnStretch(1, 1);
 	reconcileLayout->setColumnStretch(2, 1);
 	reconcileLayout->setColumnStretch(3, 0);
-	reconcileLayout->setColumnStretch(4, 0);
+	reconcileLayout->setColumnStretch(4, 3);
 	reconcileLayout->setHorizontalSpacing(12);
 	reconcileWidget->setLayout(reconcileLayout);
 	box1->addWidget(reconcileWidget);
+
 	QHBoxLayout *box2 = new QHBoxLayout();
 	box1->addLayout(box2);
 	QVBoxLayout *box3 = new QVBoxLayout();
@@ -557,13 +553,13 @@ QString format_value(double d_value, Currency *currency) {
 	return QString("<b>") + currency->formatValue(d_value) + "</b>";
 }
 void LedgerDialog::updateReconciliationStatLabels() {
-	if(!labelExpenseColor.isValid()) labelExpenseColor = createExpenseColor(reconcileRChangeLabel);
-	if(!labelIncomeColor.isValid()) labelIncomeColor = createIncomeColor(reconcileRChangeLabel);
-	if(!labelTransferColor.isValid()) labelTransferColor = createTransferColor(reconcileRChangeLabel);
-	reconcileRChangeLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl - d_rec_op, account->currency())).arg(format_diff_value(d_rec_cl - d_rec_op - reconcileChangeEdit->value(), account->currency())));
-	reconcileRClosingLabel->setText(tr("Rapprochée: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
-	reconcileBChangeLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_cl - d_book_op, account->currency())).arg(format_diff_value(d_book_cl - d_book_op - reconcileChangeEdit->value(), account->currency())));
+	if(!labelExpenseColor.isValid()) labelExpenseColor = createExpenseColor(reconcileRClosingLabel);
+	if(!labelIncomeColor.isValid()) labelIncomeColor = createIncomeColor(reconcileRClosingLabel);
+	if(!labelTransferColor.isValid()) labelTransferColor = createTransferColor(reconcileRClosingLabel);
+	reconcileROpeningLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_op, account->currency())).arg(format_diff_value(d_rec_op - reconcileOpeningEdit->value(), account->currency())));
+	reconcileRClosingLabel->setText(tr("Rapproché: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
 	reconcileBClosingLabel->setText(tr("Solde : %1 (%2)", "Accounting context").arg(format_value(d_book_cl, account->currency())).arg(format_diff_value(d_book_cl - reconcileClosingEdit->value(), account->currency())));
+	reconcileBOpeningLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_op, account->currency())).arg(format_diff_value(d_book_op - reconcileOpeningEdit->value(), account->currency())));
 }
 void LedgerDialog::popupListMenu(const QPoint &p) {
 	QTreeWidgetItem *qwi = transactionsView->itemAt(p);
