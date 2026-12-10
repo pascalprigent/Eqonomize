@@ -22,155 +22,147 @@
 #  include <config.h>
 #endif
 
-#include "categoriescomparisonreport.h"
+#include "categoriescomparisonchart.h"
+
+#include "budget.h"
+#include "account.h"
+#include "transaction.h"
+#include "recurrence.h"
 #include "eqonomize.h"
 #include "eqonomizevalueedit.h"
+#include "overtimereport.h"
 
-#include <QButtonGroup>
+#ifdef QT_CHARTS_LIB
+#include <QtCharts/QLegendMarker>
+#include <QtCharts/QBarLegendMarker>
+#include <QtCharts/QPieLegendMarker>
+#include <QtCharts/QBarCategoryAxis>
+#include <QtCharts/QValueAxis>
+#include <QtCharts/QBarSeries>
+#include <QtCharts/QHorizontalBarSeries>
+#include <QtCharts/QPieSeries>
+#else
+#include <QGraphicsView>
+#include <QGraphicsScene>
+#include <QGraphicsSimpleTextItem>
+#include <QGraphicsEllipseItem>
+#include <QGraphicsLineItem>
+#include <QGraphicsRectItem>
+#endif
 #include <QCheckBox>
-#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QImage>
+#include <QImageWriter>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QMap>
 #include <QObject>
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+#	include <QMatrix>
+#endif
+#include <QPainter>
 #include <QPushButton>
+#include <QPrinter>
+#include <QPrintDialog>
+#include <QPixmap>
 #include <QRadioButton>
+#include <QButtonGroup>
+#include <QResizeEvent>
 #include <QString>
-#include <QTextStream>
 #include <QVBoxLayout>
+#include <QDialog>
 #include <QDialogButtonBox>
-#include <QComboBox>
+#include <QDialog>
 #include <QUrl>
 #include <QFileDialog>
-#include <QSaveFile>
 #include <QApplication>
-#include <QTemporaryFile>
+#include <QDateEdit>
+#include <QComboBox>
+#include <QMessageBox>
+#include <QSettings>
+#include <QSaveFile>
 #include <QMimeDatabase>
 #include <QMimeType>
-#include <QDateEdit>
-#include <QMessageBox>
-#include <QPrinter>
-#include <QTextEdit>
-#include <QPrintDialog>
-#include <QSettings>
 #include <QStandardPaths>
-#include <QStringList>
-#include <QDebug>
-
-#include "account.h"
-#include "budget.h"
-#include "recurrence.h"
-#include "transaction.h"
-#include "overtimereport.h"
 
 #include <math.h>
 
-extern QString htmlize_string(QString str);
-extern QString last_document_directory;
+extern QString last_picture_directory;
+extern void calculate_minmax_lines(double &maxvalue, double &minvalue, int &y_lines, int &y_minor, int minmaxequal = -1, bool use_deciminor = true);
 
-CategoriesComparisonReport::CategoriesComparisonReport(Budget *budg, QWidget *parent, bool extra_parameters) : QWidget(parent), budget(budg), b_extra(extra_parameters) {
+CategoriesComparisonChart::CategoriesComparisonChart(Budget *budg, QWidget *parent, bool extra_parameters) : QWidget(parent), budget(budg), b_extra(extra_parameters) {
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
-	QDialogButtonBox *buttons = new QDialogButtonBox(this);
-	saveButton = buttons->addButton(tr("Save As…"), QDialogButtonBox::ActionRole);
-	saveButton->setAutoDefault(false);
-	printButton = buttons->addButton(tr("Print…"), QDialogButtonBox::ActionRole);
-	printButton->setAutoDefault(false);
-	layout->addWidget(buttons);
-
-	htmlview = new QTextEdit(this);
-	htmlview->setReadOnly(true);
-	layout->addWidget(htmlview);
-
-	QSettings settings;
-	settings.beginGroup("CategoriesComparisonReport");
-
-	QWidget *settingsWidget = new QWidget(this);
-	QGridLayout *settingsLayout = new QGridLayout(settingsWidget);
-
-	settingsLayout->addWidget(new QLabel(tr("Source:"), settingsWidget), 0, 0);
-	QHBoxLayout *sourceLayout = new QHBoxLayout();
-	settingsLayout->addLayout(sourceLayout, 0, 1);
-	sourceCombo = new QComboBox(settingsWidget);
-	sourceCombo->setEditable(false);
-	sourceCombo->addItem(tr("All Categories, excluding subcategories"));
-	sourceCombo->addItem(tr("All Categories, including subcategories"));
-	sourceCombo->addItem(tr("All Tags"));
-	if(b_extra) {
-		sourceCombo->addItem(tr("All Payees and Payers"));
-		first_source_account_index = 4;
-	} else {
-		first_source_account_index = 3;
-	}
-	for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
-		Account *account = *it;
-		sourceCombo->addItem(tr("Expenses: %1").arg(account->nameWithParent()));
-	}
-	for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
-		Account *account = *it;
-		sourceCombo->addItem(tr("Incomes: %1").arg(account->nameWithParent()));
-	}
-	for(int i2 = 0; i2 < budget->tags.count(); i2++) {
-		sourceCombo->addItem(tr("Tag: %1").arg(budget->tags[i2]));
-	}
-	sourceLayout->addWidget(sourceCombo);
-	sourceLayout->setStretchFactor(sourceCombo, 2);
-
-	accountCombo = new AccountsCombo(budget, settingsWidget, true);
-	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
-
-	payeeDescriptionWidget = new QWidget(settingsWidget);
-	QHBoxLayout *payeeLayout = new QHBoxLayout(payeeDescriptionWidget);
+	QHBoxLayout *buttons = new QHBoxLayout();
+#ifdef QT_CHARTS_LIB
+	point_label = NULL;
+	buttons->addWidget(new QLabel(tr("Chart type:"), this));
+	typeCombo = new QComboBox(this);
+	typeCombo->addItem(tr("Pie Chart"));
+	typeCombo->addItem(tr("Bar Chart"));
+	buttons->addWidget(typeCombo);
+	buttons->addWidget(new QLabel(tr("Theme:"), this));
+	themeCombo = new QComboBox(this);
+	themeCombo->addItem(tr("Default"), -1);
+	themeCombo->addItem("Light", QChart::ChartThemeLight);
+	themeCombo->addItem("Blue Cerulean", QChart::ChartThemeBlueCerulean);
+	themeCombo->addItem("Dark", QChart::ChartThemeDark);
+	themeCombo->addItem("Brown Sand", QChart::ChartThemeBrownSand);
+	themeCombo->addItem("Blue NCS", QChart::ChartThemeBlueNcs);
+	themeCombo->addItem("High Contrast", QChart::ChartThemeHighContrast);
+	themeCombo->addItem("Blue Icy", QChart::ChartThemeBlueIcy);
+	themeCombo->addItem("Qt", QChart::ChartThemeQt);
+	buttons->addWidget(themeCombo);
+	deleteButton = new QPushButton(LOAD_ICON("edit-delete"), QString(), this);
+	deleteButton->setCheckable(true);
+	buttons->addWidget(deleteButton);
+#endif
 	QButtonGroup *group = new QButtonGroup(this);
-	subsButton = new QRadioButton(tr("Subcategories"), payeeDescriptionWidget);
-	subsButton->setChecked(true);
-	group->addButton(subsButton);
-	payeeLayout->addWidget(subsButton);
-	descriptionButton = new QRadioButton(b_extra ? tr("Descriptions for", "Referring to the transaction description property (transaction title/generic article name)") : tr("Descriptions", "Referring to the transaction description property (transaction title/generic article name)"), payeeDescriptionWidget);
-	group->addButton(descriptionButton);
-	payeeLayout->addWidget(descriptionButton);
-	if(b_extra) {
-		sourceLayout->addWidget(accountCombo);
-		payeeCombo = new DescriptionsCombo(4, budget, payeeDescriptionWidget);
-		payeeLayout->addWidget(payeeCombo);
-		payeeLayout->setStretchFactor(payeeCombo, 1);
-		payeeButton = new QRadioButton(tr("Payees/payers for"), payeeDescriptionWidget);
-		group->addButton(payeeButton);
-		payeeLayout->addWidget(payeeButton);
-		descriptionCombo = new DescriptionsCombo(0, budget, payeeDescriptionWidget);
-		payeeLayout->addWidget(descriptionCombo);
-		payeeLayout->setStretchFactor(descriptionCombo, 1);
-		settingsLayout->addWidget(payeeDescriptionWidget, 1, 1);
-		payeeDescriptionWidget->setEnabled(false);
-	} else {
-		sourceLayout->addWidget(payeeDescriptionWidget);
-		sourceLayout->addWidget(accountCombo);
-	}
+	percentButton = new QRadioButton("%", this);
+	percentButton->setChecked(true);
+	group->addButton(percentButton, 1);
+	buttons->addWidget(percentButton);
+	valueButton = new QRadioButton(budget->defaultCurrency()->symbol(true), this);
+	group->addButton(valueButton, 2);
+	buttons->addWidget(valueButton);
+	buttons->addStretch();
+	saveButton = new QPushButton(tr("Save As…"), this);
+	saveButton->setAutoDefault(false);
+	buttons->addWidget(saveButton);
+	printButton = new QPushButton(tr("Print…"), this);
+	printButton->setAutoDefault(false);
+	buttons->addWidget(printButton);
+	layout->addLayout(buttons);
+#ifdef QT_CHARTS_LIB
+	chart = new QChart();
+	view = new QChartView(chart, this);
+	series = NULL;
+	axis_x = NULL;
+	axis_y = NULL;
+#else
+	scene = NULL;
+	view = new QGraphicsView(this);
+#endif
+	view->setRenderHint(QPainter::Antialiasing, true);
+	layout->addWidget(view);
+	QWidget *settingsWidget = new QWidget(this);
+	QVBoxLayout *settingsLayout = new QVBoxLayout(settingsWidget);
 
-	sourceLayout->setStretchFactor(accountCombo, 1);
-
-	current_account = NULL;
-
-	settingsLayout->addWidget(new QLabel(tr("Period:"), settingsWidget), b_extra ? 2 : 1, 0);
 	QHBoxLayout *choicesLayout = new QHBoxLayout();
-	settingsLayout->addLayout(choicesLayout, b_extra ? 2 : 1, 1);
 	fromButton = new QCheckBox(tr("From"), settingsWidget);
 	fromButton->setChecked(true);
 	choicesLayout->addWidget(fromButton);
 	fromEdit = new EqonomizeDateEdit(settingsWidget);
 	fromEdit->setCalendarPopup(true);
 	choicesLayout->addWidget(fromEdit);
-	choicesLayout->setStretchFactor(fromEdit, 1);
 	choicesLayout->addWidget(new QLabel(tr("To"), settingsWidget));
 	toEdit = new EqonomizeDateEdit(settingsWidget);
 	toEdit->setCalendarPopup(true);
 	choicesLayout->addWidget(toEdit);
-	choicesLayout->setStretchFactor(toEdit, 1);
 	prevYearButton = new QPushButton(LOAD_ICON("eqz-previous-year"), "", settingsWidget);
 	choicesLayout->addWidget(prevYearButton);
 	prevMonthButton = new QPushButton(LOAD_ICON("eqz-previous-month"), "", settingsWidget);
@@ -191,80 +183,56 @@ CategoriesComparisonReport::CategoriesComparisonReport(Budget *budg, QWidget *pa
 	choicesLayout->addWidget(periodButton);
 	choicesLayout->addStretch(1);
 
-	settingsLayout->addWidget(new QLabel(tr("Columns:"), settingsWidget), b_extra ? 3 : 2, 0);
-	QHBoxLayout *enabledLayout = new QHBoxLayout();
-	group = new QButtonGroup(this);
-	monthsButton = new QRadioButton(tr("Months"), settingsWidget);
-	group->addButton(monthsButton, 1);
-	enabledLayout->addWidget(monthsButton);
-	yearsButton = new QRadioButton(tr("Years"), settingsWidget);
-	group->addButton(yearsButton, 2);
-	enabledLayout->addWidget(yearsButton);
-	tagsButton = new QRadioButton(tr("Tags"), settingsWidget);
-	group->addButton(tagsButton, 3);
-	enabledLayout->addWidget(tagsButton);
-	totalButton = new QRadioButton(tr("Total:"), settingsWidget);
-	group->addButton(totalButton, 0);
-	enabledLayout->addWidget(totalButton);
-	switch(settings.value("columns", 0).toInt()) {
-		case 1: {monthsButton->setChecked(true); break;}
-		case 2: {yearsButton->setChecked(true); break;}
-		case 3: {tagsButton->setChecked(true); break;}
-		default: {totalButton->setChecked(true); break;}
+	QHBoxLayout *typeLayout = new QHBoxLayout();
+	typeLayout->addWidget(new QLabel(tr("Source:"), settingsWidget));
+	sourceCombo = new QComboBox(settingsWidget);
+	sourceCombo->setEditable(false);
+	sourceCombo->addItem(tr("All Expenses, without subcategories"));
+	sourceCombo->addItem(tr("All Expenses, with subcategories"));
+	sourceCombo->addItem(tr("All Incomes, without subcategories"));
+	sourceCombo->addItem(tr("All Incomes, with subcategories"));
+	sourceCombo->addItem(tr("All Accounts"));
+	for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
+		Account *account = *it;
+		sourceCombo->addItem(tr("Expenses: %1").arg(account->nameWithParent()));
 	}
-	settingsLayout->addLayout(enabledLayout, b_extra ? 3 : 2, 1);
-	valueButton = new QCheckBox(tr("Value"), settingsWidget);
-	valueButton->setChecked(settings.value("valueEnabled", true).toBool());
-	enabledLayout->addWidget(valueButton);
-	dailyButton = new QCheckBox(tr("Daily"), settingsWidget);
-	dailyButton->setChecked(settings.value("dailyAverageEnabled", true).toBool());
-	enabledLayout->addWidget(dailyButton);
-	monthlyButton = new QCheckBox(tr("Monthly"), settingsWidget);
-	monthlyButton->setChecked(settings.value("monthlyAverageEnabled", true).toBool());
-	enabledLayout->addWidget(monthlyButton);
-	yearlyButton = new QCheckBox(tr("Yearly"), settingsWidget);
-	yearlyButton->setChecked(settings.value("yearlyEnabled", false).toBool());
-	enabledLayout->addWidget(yearlyButton);
-	countButton = new QCheckBox(tr("Quantity"), settingsWidget);
-	countButton->setChecked(settings.value("transactionCountEnabled", true).toBool());
-	enabledLayout->addWidget(countButton);
-	perButton = new QCheckBox(tr("Average value"), settingsWidget);
-	perButton->setChecked(settings.value("valuePerTransactionEnabled", false).toBool());
-	enabledLayout->addWidget(perButton);
-	enabledLayout->addStretch(1);
-	valueButton->setEnabled(totalButton->isChecked());
-	dailyButton->setEnabled(totalButton->isChecked());
-	monthlyButton->setEnabled(totalButton->isChecked());
-	yearlyButton->setEnabled(totalButton->isChecked());
-	countButton->setEnabled(totalButton->isChecked());
-	perButton->setEnabled(totalButton->isChecked());
+	for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
+		Account *account = *it;
+		sourceCombo->addItem(tr("Incomes: %1").arg(account->nameWithParent()));
+	}
+	typeLayout->addWidget(sourceCombo);
+	typeLayout->setStretchFactor(sourceCombo, 1);
+	categoryTypeCombo = new QComboBox(settingsWidget);
+	categoryTypeCombo->addItem(tr("Subcategories"));
+	categoryTypeCombo->addItem(tr("Descriptions"));
+	if(b_extra) categoryTypeCombo->addItem(tr("Payees"));
+	categoryTypeCombo->addItem(tr("Tags"));
+	categoryTypeCombo->setEditable(false);
+	categoryTypeCombo->setCurrentIndex(0);
+	typeLayout->addWidget(categoryTypeCombo);
+	typeLayout->setStretchFactor(categoryTypeCombo, 1);
+	accountCombo = new AccountsCombo(budget, settingsWidget, true);
+	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
+	typeLayout->addWidget(accountCombo);
+	typeLayout->setStretchFactor(accountCombo, 1);
 
-	settings.endGroup();
+	settingsLayout->addLayout(typeLayout);
+	settingsLayout->addLayout(choicesLayout);
+
+	current_account = NULL;
 
 	layout->addWidget(settingsWidget);
 
 	resetOptions();
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-	connect(group, SIGNAL(idToggled(int, bool)), this, SLOT(columnsToggled(int, bool)));
-#else
-	connect(group, SIGNAL(buttonToggled(int, bool)), this, SLOT(columnsToggled(int, bool)));
+#ifdef QT_CHARTS_LIB
+	connect(themeCombo, SIGNAL(activated(int)), this, SLOT(themeChanged(int)));
+	connect(typeCombo, SIGNAL(activated(int)), this, SLOT(typeChanged(int)));
+	connect(deleteButton, SIGNAL(toggled(bool)), this, SLOT(deleteToggled(bool)));
 #endif
-	connect(subsButton, SIGNAL(toggled(bool)), this, SLOT(subsToggled(bool)));
-	connect(descriptionButton, SIGNAL(toggled(bool)), this, SLOT(descriptionToggled(bool)));
-	if(b_extra) {
-		connect(payeeButton, SIGNAL(toggled(bool)), this, SLOT(payeeToggled(bool)));
-		connect(payeeCombo, SIGNAL(selectedItemsChanged()), this, SLOT(payeeChanged()));
-		connect(descriptionCombo, SIGNAL(selectedItemsChanged()), this, SLOT(descriptionChanged()));
-	}
 	connect(sourceCombo, SIGNAL(activated(int)), this, SLOT(sourceChanged(int)));
+	connect(categoryTypeCombo, SIGNAL(activated(int)), this, SLOT(categoryTypeChanged(int)));
 	connect(accountCombo, SIGNAL(selectedAccountsChanged()), this, SLOT(updateDisplay()));
-	connect(valueButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
-	connect(dailyButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
-	connect(monthlyButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
-	connect(yearlyButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
-	connect(countButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
-	connect(perButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
 	connect(prevMonthButton, SIGNAL(clicked()), this, SLOT(prevMonth()));
 	connect(nextMonthButton, SIGNAL(clicked()), this, SLOT(nextMonth()));
 	connect(prevYearButton, SIGNAL(clicked()), this, SLOT(prevYear()));
@@ -272,266 +240,118 @@ CategoriesComparisonReport::CategoriesComparisonReport(Budget *budg, QWidget *pa
 	connect(fromButton, SIGNAL(toggled(bool)), this, SLOT(fromToggled(bool)));
 	connect(fromButton, SIGNAL(toggled(bool)), this, SLOT(updateDisplay()));
 	connect(fromEdit, SIGNAL(dateChanged(const QDate&)), this, SLOT(fromChanged(const QDate&)));
+	connect(toEdit, SIGNAL(dateChanged(const QDate&)), this, SLOT(toChanged(const QDate&)));
 	connect(periodMenu, SIGNAL(triggered(QAction*)), this, SLOT(periodSelected(QAction*)));
 	connect(periodMenu, SIGNAL(triggered(QAction*)), this, SLOT(updateDisplay()));
-	connect(toEdit, SIGNAL(dateChanged(const QDate&)), this, SLOT(toChanged(const QDate&)));
 	connect(saveButton, SIGNAL(clicked()), this, SLOT(save()));
 	connect(printButton, SIGNAL(clicked()), this, SLOT(print()));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	connect(group, SIGNAL(idToggled(int, bool)), this, SLOT(valueTypeToggled(int, bool)));
+#else
+	connect(group, SIGNAL(buttonToggled(int, bool)), this, SLOT(valueTypeToggled(int, bool)));
+#endif
 
 }
 
-void CategoriesComparisonReport::resetOptions() {
-	block_display_update = true;
-	QDate first_date;
-	for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
-		Transaction *trans = *it;
-		if(trans->fromAccount()->type() != ACCOUNT_TYPE_ASSETS || trans->toAccount()->type() != ACCOUNT_TYPE_ASSETS) {
-			first_date = trans->date();
-			break;
-		}
-	}
+CategoriesComparisonChart::~CategoriesComparisonChart() {
+}
+
+void CategoriesComparisonChart::resetOptions() {
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonReport");
-from_date = first_date.isValid() ? first_date : QDate::currentDate();
-to_date = QDate::currentDate();
-
-settings.setValue("fromEnabled", true);
-settings.endGroup();
-	subsButton->setChecked(false);
-	columnsToggled(tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)), true);
-
-	// Reapply the default dates after columnsToggled(), which can change them.
-	from_date = first_date.isValid() ? first_date : QDate::currentDate();
-	to_date = QDate::currentDate();
-	fromButton->setChecked(true);
-	fromEdit->setEnabled(true);
-	fromEdit->setDate(from_date);
-	toEdit->setDate(to_date);
-	sourceCombo->setCurrentIndex(0);
-	sourceCombo->setCurrentIndex(1);
+	settings.beginGroup("CategoriesComparisonChart");
+#ifdef QT_CHARTS_LIB
+	int theme = settings.value("theme", -1).toInt();
+	int index = themeCombo->findData(QVariant::fromValue(theme));
+	if(index < 0) index = 0;
+	themeCombo->setCurrentIndex(index);
+	typeCombo->setCurrentIndex(0);
+	deleteButton->setChecked(false);
+	chart->setTheme(theme >= 0 ? (QChart::ChartTheme) theme : QChart::ChartThemeBlueNcs);
+#endif
+	int value_type = settings.value("valueType", 2).toInt();
+	valueButton->blockSignals(true);
+	percentButton->blockSignals(true);
+	if(value_type == 2) valueButton->setChecked(true);
+	else percentButton->setChecked(true);
+	valueButton->blockSignals(false);
+	percentButton->blockSignals(false);
+	int period = settings.value("initialPeriod", -1).toInt();
+	bool from_enabled = settings.value("fromEnabled", true).toBool();
+	if(!from_enabled) periodSelected(ActionP_y);
+	else if(period == 0 || (period == 4 && budget->isLastBudgetDay(QDate::currentDate()))) periodSelected(ActionP_cbm);
+	else if(period == 1 || (period == 5 && QDate::currentDate() == budget->lastBudgetDayOfYear(QDate::currentDate()))) periodSelected(ActionP_cby);
+	else if(period == 2) periodSelected(ActionP_m);
+	else if(period == 4) periodSelected(ActionP_pbm);
+	else if(period == 5) periodSelected(ActionP_pby);
+	else periodSelected(ActionP_y);
+	fromButton->setChecked(from_enabled);
+	fromEdit->setEnabled(from_enabled);
+	settings.setValue("initialPeriod", period);
+	settings.setValue("fromEnabled", from_enabled);
+	settings.endGroup();
 	accountCombo->blockSignals(true);
 	accountCombo->deselectAll();
 	accountCombo->blockSignals(false);
-	block_display_update = false;
+	sourceCombo->setCurrentIndex(0);
 	sourceChanged(0);
 }
-void CategoriesComparisonReport::payeeToggled(bool b) {
-	if(b) updateDisplay();
-}
-void CategoriesComparisonReport::descriptionToggled(bool b) {
-	if(b) updateDisplay();
-}
-void CategoriesComparisonReport::subsToggled(bool b) {
-	if(b) updateDisplay();
-}
-void CategoriesComparisonReport::columnsToggled(int id, bool b) {
-	if(!b) return;
-	valueButton->setEnabled(id == 0);
-	dailyButton->setEnabled(id == 0);
-	monthlyButton->setEnabled(id == 0);
-	yearlyButton->setEnabled(id == 0);
-	countButton->setEnabled(id == 0);
-	perButton->setEnabled(id == 0);
-	if(id == 1) {
-		QDate first_date = budget->firstBudgetDay(from_date);
-		if(!budget->isLastBudgetDay(to_date)) budget->addBudgetMonthsSetLast(to_date, -1);
-		from_date = budget->firstBudgetDay(to_date);
-		if(to_date < first_date) {
-			budget->addBudgetMonthsSetLast(to_date, 1);
-			from_date = first_date;
-		} else {
-			for(int i = 1; i < 12 && from_date > first_date; i++) {
-				budget->addBudgetMonthsSetFirst(from_date, -1);
-			}
-		}
-		fromButton->blockSignals(true);
-		fromButton->setChecked(true);
-		fromButton->blockSignals(false);
-		toEdit->blockSignals(true);
-		toEdit->setDate(to_date);
-		toEdit->blockSignals(false);
-		fromEdit->blockSignals(true);
-		fromEdit->setDate(from_date);
-		fromEdit->blockSignals(false);
-	} else if(id == 2) {
-		if(to_date != budget->lastBudgetDayOfYear(to_date)) {
-			budget->addBudgetMonthsSetLast(to_date, -12);
-			to_date = budget->lastBudgetDayOfYear(to_date);
-		}
-		QDate first_date;
-		for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
-			Transaction *trans = *it;
-			if(trans->fromAccount()->type() != ACCOUNT_TYPE_ASSETS || trans->toAccount()->type() != ACCOUNT_TYPE_ASSETS) {
-				first_date = trans->date();
-				break;
-			}
-		}
-		if(first_date.isNull()) {
-			first_date = QDate::currentDate();
-			to_date = QDate::currentDate();
-		} else {
-			if(budget->dayOfBudgetYear(first_date) > 15) {
-				budget->addBudgetMonthsSetFirst(first_date, 12);
-				first_date = budget->firstBudgetDayOfYear(first_date);
-			}
-			int year1 = budget->budgetYear(first_date);
-			int year2 = budget->budgetYear(to_date);
-			if(year2 - year1 < 1) to_date = QDate::currentDate();
-		}
-		fromButton->blockSignals(true);
-		fromButton->setChecked(false);
-		fromButton->blockSignals(false);
-		toEdit->blockSignals(true);
-		toEdit->setDate(to_date);
-		toEdit->blockSignals(false);
-	} else {
-		fromButton->blockSignals(true);
-		fromButton->setChecked(true);
-		fromButton->blockSignals(false);
-	}
-	fromEdit->setEnabled(fromButton->isChecked());
-	updateDisplay();
-}
-void CategoriesComparisonReport::payeeChanged() {
-	payeeButton->blockSignals(true);
-	descriptionButton->blockSignals(true);
-	descriptionButton->setChecked(true);
-	payeeButton->setChecked(false);
-	payeeButton->blockSignals(false);
-	descriptionButton->blockSignals(false);
-	updateDisplay();
-}
-void CategoriesComparisonReport::descriptionChanged() {
-	payeeButton->blockSignals(true);
-	descriptionButton->blockSignals(true);
-	payeeButton->setChecked(true);
-	descriptionButton->setChecked(false);
-	payeeButton->blockSignals(false);
-	descriptionButton->blockSignals(false);
-	updateDisplay();
-}
-void CategoriesComparisonReport::sourceChanged(int i) {
-	if(first_source_account_index == 3 && i >= 3) i++;
-	i -= 3;
-	current_account = NULL;
-	current_tag = "";
-	if(i > 0) {
-		if(i - 1 < budget->expensesAccounts.count()) current_account = budget->expensesAccounts.at(i - 1);
-		else if(i - 1 - budget->expensesAccounts.count() < budget->incomesAccounts.count()) current_account = budget->incomesAccounts.at(i - 1 - budget->expensesAccounts.count());
-		else if(i - 1 - budget->expensesAccounts.count() - budget->incomesAccounts.count() < budget->tags.count()) current_tag = budget->tags.at(i - 1 - budget->expensesAccounts.count() - budget->incomesAccounts.count());
-		i++;
-	}
-	if((current_account && current_account->subCategories.isEmpty()) || !current_tag.isEmpty()) {
-		subsButton->setEnabled(false);
-		if(subsButton->isChecked()) {
-			descriptionButton->blockSignals(true);
-			descriptionButton->setChecked(true);
-			descriptionButton->blockSignals(false);
-		}
-	} else {
-		subsButton->setEnabled(true);
-	}
-	payeeDescriptionWidget->setEnabled(i > 0 && (current_account || !current_tag.isEmpty()));
-	if(b_extra) {
-		payeeCombo->blockSignals(true);
-		descriptionCombo->blockSignals(true);
-		if(i <= 0) {
-			current_account = NULL;
-			current_tag = "";
-			payeeCombo->clear();
-			descriptionCombo->clear();
-		} else {
-			if(current_account || !current_tag.isEmpty()) {
-				descriptionCombo->addItem(tr("All descriptions", "Referring to the transaction description property (transaction title/generic article name)"));
-				QMap<QString, QString> descriptions, payees;
-				bool b_income, b_expense;
-				for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
-					--it;
-					Transaction *trans = *it;
-					if((!current_account && trans->hasTag(current_tag, true) && ((trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) || (current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account))) {
-						if(!descriptions.contains(trans->description().toLower())) descriptions[trans->description().toLower()] = trans->description();
-						if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-							b_expense = true;
-							if(!payees.contains(((Expense*) trans)->payee().toLower())) payees[((Expense*) trans)->payee().toLower()] = ((Expense*) trans)->payee();
-						} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-							b_income = true;
-							if(!payees.contains(((Income*) trans)->payer().toLower())) payees[((Income*) trans)->payer().toLower()] = ((Income*) trans)->payer();
-						}
-					}
-				}
-				int split_i = 0;
-				for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
-					ScheduledTransaction *strans = *it;
-					while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
-						++it;
-						if(it == budget->scheduledTransactions.constEnd()) break;
-						strans = *it;
-					}
-					Transaction *trans;
-					if(strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT) {
-						trans = ((SplitTransaction*) strans->transaction())->at(split_i);
-						split_i++;
-					} else {
-						trans = (Transaction*) strans->transaction();
-					}
-					if((!current_account && trans->hasTag(current_tag, true) && ((trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) || (current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account))) {
-						if(!descriptions.contains(trans->description().toLower())) descriptions[trans->description().toLower()] = trans->description();
-						if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-							b_expense = true;
-							if(!payees.contains(((Expense*) trans)->payee().toLower())) payees[((Expense*) trans)->payee().toLower()] = ((Expense*) trans)->payee();
-						} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-							b_income = true;
-							if(!payees.contains(((Income*) trans)->payer().toLower())) payees[((Income*) trans)->payer().toLower()] = ((Income*) trans)->payer();
-						}
-					}
-					if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
-						++it;
-						split_i = 0;
-					}
-				}
-				if((!current_account && b_expense && !b_income) || (current_account && current_account->type() == ACCOUNT_TYPE_EXPENSES)) payeeCombo->setItemType(2);
-				else if(current_account || (!b_expense && b_income)) payeeCombo->setItemType(3);
-				else payeeCombo->setItemType(4);
-				QStringList dlist;
-				QMap<QString, QString>::iterator it_e = descriptions.end();
-				for(QMap<QString, QString>::iterator it = descriptions.begin(); it != it_e; ++it) {
-					dlist << *it;
-				}
-				descriptionCombo->updateItems(dlist);
-				QStringList plist;
-				QMap<QString, QString>::iterator it2_e = payees.end();
-				for(QMap<QString, QString>::iterator it2 = payees.begin(); it2 != it2_e; ++it2) {
-					plist << it2.value();
-				}
-				payeeCombo->updateItems(plist);
-			}
-		}
-		payeeCombo->blockSignals(false);
-		descriptionCombo->blockSignals(false);
-	}
-	updateDisplay();
-}
-void CategoriesComparisonReport::saveConfig() {
+
+void CategoriesComparisonChart::categoryTypeChanged(int index) {
+	int i = sourceCombo->currentIndex() - 5;
+	if(i < 0) return;
+	CategoryAccount *current_account = (i < (int) budget->expensesAccounts.count() ? (CategoryAccount*) budget->expensesAccounts.at(i) : (CategoryAccount*) budget->incomesAccounts.at(i - budget->expensesAccounts.count()));
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonReport");
+	settings.beginGroup("CategoriesComparisonChart");
+	if(!current_account->subCategories.isEmpty()) {
+		settings.setValue("useSubcategories", index == 0);
+		index--;
+	}
+	if(!b_extra && index == 1) index = 2;
+	if(index >= 0) settings.setValue("categoryType", index);
+	updateDisplay();
+}
+void CategoriesComparisonChart::sourceChanged(int index) {
+	fromButton->setEnabled(index != 4);
+	fromEdit->setEnabled(index != 4);
+	accountCombo->setEnabled(index != 4);
+	categoryTypeCombo->setEnabled(index > 4);
+	if(index > 4) {
+		categoryTypeCombo->blockSignals(true);
+		categoryTypeCombo->clear();
+		int i = index - 5;
+		CategoryAccount *current_account = (i < (int) budget->expensesAccounts.count() ? (CategoryAccount*) budget->expensesAccounts.at(i) : (CategoryAccount*) budget->incomesAccounts.at(i - budget->expensesAccounts.count()));
+		if(!current_account->subCategories.isEmpty()) categoryTypeCombo->addItem(tr("Subcategories"));
+		categoryTypeCombo->addItem(tr("Descriptions"));
+		if(b_extra) categoryTypeCombo->addItem(i < (int) budget->expensesAccounts.count() ? tr("Payees") : tr("Payers"));
+		categoryTypeCombo->addItem(tr("Tags"));
+		QSettings settings;
+		settings.beginGroup("CategoriesComparisonChart");
+		i = settings.value("categoryType", 0).toInt();
+		if(!b_extra && i == 2) i = 1;
+		else if(!b_extra && i == 1) i = 0;
+		if(!current_account->subCategories.isEmpty()) {
+			if(settings.value("useSubcategories", true).toBool()) i = 0;
+			else i++;
+		}
+		categoryTypeCombo->setCurrentIndex(i);
+		categoryTypeCombo->blockSignals(false);
+	}
+	updateDisplay();
+}
+void CategoriesComparisonChart::saveConfig() {
+	QSettings settings;
+	settings.beginGroup("CategoriesComparisonChart");
 	settings.setValue("size", ((QDialog*) parent())->size());
-	settings.setValue("columns", tagsButton->isChecked() ? 3 : (yearsButton->isChecked() ? 2 : (monthsButton->isChecked() ? 1 : 0)));
-	settings.setValue("valueEnabled", valueButton->isChecked());
-	settings.setValue("dailyAverageEnabled", dailyButton->isChecked());
-	settings.setValue("monthlyAverageEnabled", monthlyButton->isChecked());
-	settings.setValue("yearlyAverageEnabled", yearlyButton->isChecked());
-	settings.setValue("transactionCountEnabled", countButton->isChecked());
-	settings.setValue("valuePerTransactionEnabled", perButton->isChecked());
 	settings.endGroup();
 }
-void CategoriesComparisonReport::toChanged(const QDate &date) {
+void CategoriesComparisonChart::toChanged(const QDate &date) {
 	bool error = false;
 	if(!date.isValid()) {
 		QMessageBox::critical(this, tr("Error"), tr("Invalid date."));
 		error = true;
 	}
 	if(!error && fromEdit->date() > date) {
-		/*if(fromButton->isChecked()) {
+		/*if(fromButton->isChecked() && fromButton->isEnabled()) {
 			QMessageBox::critical(this, tr("Error"), tr("To date is before from date."));
 		}*/
 		if(budget->isFirstBudgetDay(to_date)) {
@@ -555,7 +375,7 @@ void CategoriesComparisonReport::toChanged(const QDate &date) {
 	to_date = date;
 	updateDisplay();
 }
-void CategoriesComparisonReport::fromChanged(const QDate &date) {
+void CategoriesComparisonChart::fromChanged(const QDate &date) {
 	bool error = false;
 	if(!date.isValid()) {
 		QMessageBox::critical(this, tr("Error"), tr("Invalid date."));
@@ -584,7 +404,7 @@ void CategoriesComparisonReport::fromChanged(const QDate &date) {
 	from_date = date;
 	if(fromButton->isChecked()) updateDisplay();
 }
-void CategoriesComparisonReport::prevMonth() {
+void CategoriesComparisonChart::prevMonth() {
 	fromEdit->blockSignals(true);
 	toEdit->blockSignals(true);
 	budget->goForwardBudgetMonths(from_date, to_date, -1);
@@ -594,7 +414,7 @@ void CategoriesComparisonReport::prevMonth() {
 	toEdit->blockSignals(false);
 	updateDisplay();
 }
-void CategoriesComparisonReport::nextMonth() {
+void CategoriesComparisonChart::nextMonth() {
 	fromEdit->blockSignals(true);
 	toEdit->blockSignals(true);
 	budget->goForwardBudgetMonths(from_date, to_date, 1);
@@ -604,7 +424,7 @@ void CategoriesComparisonReport::nextMonth() {
 	toEdit->blockSignals(false);
 	updateDisplay();
 }
-void CategoriesComparisonReport::prevYear() {
+void CategoriesComparisonChart::prevYear() {
 	fromEdit->blockSignals(true);
 	toEdit->blockSignals(true);
 	budget->goForwardBudgetMonths(from_date, to_date, -12);
@@ -614,7 +434,7 @@ void CategoriesComparisonReport::prevYear() {
 	toEdit->blockSignals(false);
 	updateDisplay();
 }
-void CategoriesComparisonReport::nextYear() {
+void CategoriesComparisonChart::nextYear() {
 	fromEdit->blockSignals(true);
 	toEdit->blockSignals(true);
 	budget->goForwardBudgetMonths(from_date, to_date, 12);
@@ -624,7 +444,7 @@ void CategoriesComparisonReport::nextYear() {
 	toEdit->blockSignals(false);
 	updateDisplay();
 }
-void CategoriesComparisonReport::periodSelected(QAction *a) {
+void CategoriesComparisonChart::periodSelected(QAction *a) {
 	QDate first_date;
 	for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
 		Transaction *trans = *it;
@@ -635,7 +455,7 @@ void CategoriesComparisonReport::periodSelected(QAction *a) {
 	}
 	QDate curdate = QDate::currentDate();
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonReport");
+	settings.beginGroup("CategoriesComparisonChart");
 	if(a == ActionP_cbm) {
 		from_date = budget->firstBudgetDay(curdate);
 		to_date = curdate;
@@ -678,29 +498,83 @@ void CategoriesComparisonReport::periodSelected(QAction *a) {
 	fromEdit->blockSignals(false);
 	toEdit->blockSignals(false);
 }
-void CategoriesComparisonReport::fromToggled(bool b) {
+void CategoriesComparisonChart::fromToggled(bool b) {
 	fromEdit->setEnabled(b);
 	QSettings settings;
-	settings.beginGroup("CategoriesComparisonReport");
+	settings.beginGroup("CategoriesComparisonChart");
 	settings.setValue("fromEnabled", b);
 	settings.endGroup();
 }
-
-void CategoriesComparisonReport::save() {
+void CategoriesComparisonChart::onFilterSelected(QString filter) {
 	QMimeDatabase db;
+	QFileDialog *fileDialog = qobject_cast<QFileDialog*>(sender());
+	if(filter == db.mimeTypeForName("image/gif").filterString()) {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/gif").preferredSuffix());
+	} else if(filter == db.mimeTypeForName("image/jpeg").filterString()) {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/jpeg").preferredSuffix());
+	} else if(filter == db.mimeTypeForName("image/tiff").filterString()) {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/tiff").preferredSuffix());
+	} else if(filter == db.mimeTypeForName("image/x-bmp").filterString()) {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/x-bmp").preferredSuffix());
+	} else if(filter == db.mimeTypeForName("image/x-eps").filterString()) {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/x-eps").preferredSuffix());
+	} else {
+		fileDialog->setDefaultSuffix(db.mimeTypeForName("image/png").preferredSuffix());
+	}
+}
+void CategoriesComparisonChart::save() {
+#ifdef QT_CHARTS_LIB
+	QGraphicsScene *scene = chart->scene();
+#endif
+	if(!scene) return;
+	QMimeDatabase db;
+	QMimeType image_mime = db.mimeTypeForName("image/*");
+	QMimeType png_mime = db.mimeTypeForName("image/png");
+	QMimeType gif_mime = db.mimeTypeForName("image/gif");
+	QMimeType jpeg_mime = db.mimeTypeForName("image/jpeg");
+	QMimeType tiff_mime = db.mimeTypeForName("image/tiff");
+	QMimeType bmp_mime = db.mimeTypeForName("image/x-bmp");
+	QMimeType eps_mime = db.mimeTypeForName("image/x-eps");
+	QString png_filter = png_mime.filterString();
+	QString gif_filter = gif_mime.filterString();
+	QString jpeg_filter = jpeg_mime.filterString();
+	QString tiff_filter = tiff_mime.filterString();
+	QString bmp_filter = bmp_mime.filterString();
+	QString eps_filter = eps_mime.filterString();
+	QStringList filter(png_filter);
+	QList<QByteArray> image_formats = QImageWriter::supportedImageFormats();
+	if(image_formats.contains("gif")) {
+		filter << gif_filter;
+	}
+	if(image_formats.contains("jpeg")) {
+		filter << jpeg_filter;
+	}
+	if(image_formats.contains("tiff")) {
+		filter << tiff_filter;
+	}
+	if(image_formats.contains("bmp")) {
+		filter << bmp_filter;
+	}
+	if(image_formats.contains("eps")) {
+		filter << eps_filter;
+	}
 	QFileDialog fileDialog(this);
-	fileDialog.setNameFilter(db.mimeTypeForName("text/html").filterString());
-	fileDialog.setDefaultSuffix(db.mimeTypeForName("text/html").preferredSuffix());
+	fileDialog.setNameFilters(filter);
+	fileDialog.selectNameFilter(png_filter);
+	fileDialog.setDefaultSuffix(png_mime.preferredSuffix());
 	fileDialog.setAcceptMode(QFileDialog::AcceptSave);
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 6, 0))
 	fileDialog.setSupportedSchemes(QStringList("file"));
 #endif
-	fileDialog.setDirectory(last_document_directory);
+	fileDialog.setDirectory(last_picture_directory);
+	connect(&fileDialog, SIGNAL(filterSelected(QString)), this, SLOT(onFilterSelected(QString)));
 	QString url;
 	if(!fileDialog.exec()) return;
 	QStringList urls = fileDialog.selectedFiles();
 	if(urls.isEmpty()) return;
 	url = urls[0];
+	QString selected_filter = fileDialog.selectedNameFilter();
+	QMimeType url_mime = db.mimeTypeForFile(url, QMimeDatabase::MatchExtension);
 	QSaveFile ofile(url);
 	ofile.setDirectWriteFallback(true);
 	if(!ofile.open(QIODevice::WriteOnly)) {
@@ -708,108 +582,164 @@ void CategoriesComparisonReport::save() {
 		return;
 	}
 	ofile.setPermissions((QFile::Permissions) 0x0660);
-	last_document_directory = fileDialog.directory().absolutePath();
-	QTextStream outf(&ofile);
-#if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
-	outf.setCodec("UTF-8");
+	last_picture_directory = fileDialog.directory().absolutePath();
+
+	QRectF rect = scene->sceneRect();
+	QPixmap pixmap((int) ceil(rect.width()), (int) ceil(rect.height()));
+	QPainter p(&pixmap);
+#ifdef QT_CHARTS_LIB
+	bool drop_shadow_save = chart->isDropShadowEnabled();
+	chart->setDropShadowEnabled(false);
+	p.fillRect(pixmap.rect(), chart->backgroundBrush());
 #endif
-	outf << source;
+	p.setRenderHint(QPainter::Antialiasing, true);
+	scene->render(&p);
+#ifdef QT_CHARTS_LIB
+	chart->setDropShadowEnabled(drop_shadow_save);
+#endif
+	if(url_mime == png_mime) {pixmap.save(&ofile, "PNG");}
+	else if(url_mime == bmp_mime) {pixmap.save(&ofile, "BMP");}
+	else if(url_mime == eps_mime) {pixmap.save(&ofile, "EPS");}
+	else if(url_mime == tiff_mime) {pixmap.save(&ofile, "TIF");}
+	else if(url_mime == gif_mime) {pixmap.save(&ofile, "GIF");}
+	else if(url_mime == jpeg_mime) {pixmap.save(&ofile, "JPEG");}
+	else if(selected_filter == png_filter) {pixmap.save(&ofile, "PNG");}
+	else if(selected_filter == bmp_filter) {pixmap.save(&ofile, "BMP");}
+	else if(selected_filter == eps_filter) {pixmap.save(&ofile, "EPS");}
+	else if(selected_filter == tiff_filter) {pixmap.save(&ofile, "TIF");}
+	else if(selected_filter == gif_filter) {pixmap.save(&ofile, "GIF");}
+	else if(selected_filter == jpeg_filter) {pixmap.save(&ofile, "JPEG");}
+	else pixmap.save(&ofile);
 	if(!ofile.commit()) {
 		QMessageBox::critical(this, tr("Error"), tr("Error while writing file; file was not saved."));
 		return;
 	}
-
 }
 
-void CategoriesComparisonReport::print() {
-	QPrinter printer;
-	QPrintDialog print_dialog(&printer, this);
-	if(print_dialog.exec() == QDialog::Accepted) {
-		htmlview->print(&printer);
+void CategoriesComparisonChart::print() {
+#ifdef QT_CHARTS_LIB
+	QGraphicsScene *scene = view->scene();
+#endif
+	if(!scene) return;
+	QPrinter pr;
+	QPrintDialog dialog(&pr, this);
+	if(dialog.exec() == QDialog::Accepted) {
+		QPainter p(&pr);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		scene->render(&p);
+		p.end();
 	}
 }
+QColor getPieColor(int index, int total) {
+	if(total > 8) {
+		switch(index % 9) {
+			case 0: return QRgb(0x4d004b);
+			case 1: return QRgb(0x810f7c);
+			case 2: return QRgb(0x88419d);
+			case 3: return QRgb(0x8c6bb1);
+			case 4: return QRgb(0x8c96c6);
+			case 5: return QRgb(0x9ebcda);
+			case 6: return QRgb(0xbfd3e6);
+			case 7: return QRgb(0xe0ecf4);
+			case 8: return QRgb(0xf7fcfd);
+		}
+	} else if(total == 8) {
+		switch(index % 8) {
+			case 0: return QRgb(0x6e016b);
+			case 1: return QRgb(0x88419d);
+			case 2: return QRgb(0x8c6bb1);
+			case 3: return QRgb(0x8c96c6);
+			case 4: return QRgb(0x9ebcda);
+			case 5: return QRgb(0xbfd3e6);
+			case 6: return QRgb(0xe0ecf4);
+			case 7: return QRgb(0xf7fcfd);
+		}
+	} else if(total == 7) {
+		switch(index % 7) {
+			case 0: return QRgb(0x6e016b);
+			case 1: return QRgb(0x88419d);
+			case 2: return QRgb(0x8c6bb1);
+			case 3: return QRgb(0x8c96c6);
+			case 4: return QRgb(0x9ebcda);
+			case 5: return QRgb(0xbfd3e6);
+			case 6: return QRgb(0xedf8fb);
+		}
+	} else if(total == 6) {
+		switch(index % 6) {
+			case 0: return QRgb(0x810f7c);
+			case 1: return QRgb(0x8856a7);
+			case 2: return QRgb(0x8c96c6);
+			case 3: return QRgb(0x9ebcda);
+			case 4: return QRgb(0xbfd3e6);
+			case 5: return QRgb(0xedf8fb);
+		}
+	} else if(total == 5) {
+		switch(index % 5) {
+			case 0: return QRgb(0x810f7c);
+			case 1: return QRgb(0x8856a7);
+			case 2: return QRgb(0x8c96c6);
+			case 3: return QRgb(0xb3cde3);
+			case 4: return QRgb(0xedf8fb);
+		}
+	} else if(total == 4) {
+		switch(index % 4) {
+			case 0: return QRgb(0x88419d);
+			case 1: return QRgb(0x8c96c6);
+			case 2: return QRgb(0xb3cde3);
+			case 3: return QRgb(0xedf8fb);
+		}
+	} else {
+		switch(index % 3) {
+			case 0: return QRgb(0x8856a7);
+			case 1: return QRgb(0x9ebcda);
+			case 2: return QRgb(0xe0ecf4);
+		}
+	}
+	return Qt::black;
+}
+extern QBrush getBarBrush(int index, int total);
+QBrush getPieBrush(int index, int total) {
+	QBrush brush;
+	if(total > 9) total = 9;
+	else if(total <= 0) total = 1;
+	switch(index / total) {
+		case 0: {brush.setStyle(Qt::SolidPattern); break;}
+		case 1: {brush.setStyle(Qt::Dense3Pattern); break;}
+		case 2: {brush.setStyle(Qt::DiagCrossPattern); break;}
+		case 3: {brush.setStyle(Qt::HorPattern); break;}
+		case 4: {brush.setStyle(Qt::VerPattern); break;}
+		default: {}
+	}
+	brush.setColor(getPieColor(index, total));
+	return brush;
+}
 
-void CategoriesComparisonReport::updateDisplay() {
+void CategoriesComparisonChart::updateDisplay() {
 
-	if(!isVisible() || block_display_update) return;
-
-	bool enabled[6];
-	enabled[0] = valueButton->isChecked();
-	enabled[1] = dailyButton->isChecked();
-	enabled[2] = monthlyButton->isChecked();
-	enabled[3] = yearlyButton->isChecked();
-	enabled[4] = countButton->isChecked();
-	enabled[5] = perButton->isChecked();
-
-	QMap<Account*, QVector<double> > month_values;
-	QMap<QString, QVector<double> > desc_month_values;
-	QMap<Account*, QMap<QString, double> > tag_values;
-	QMap<QString, QMap<QString, double> > desc_tag_values;
+	if(!isVisible()) return;
 
 	QMap<Account*, double> values;
 	QMap<Account*, double> counts;
 	QMap<QString, QString> desc_map;
 	QMap<QString, double> desc_values;
 	QMap<QString, double> desc_counts;
-	QMap<QString, double> tag_value, tag_incomes, tag_costs, tag_counts;
-	double incomes = 0.0, costs = 0.0;
-	QVector<double> month_incomes, month_costs, month_value;
-	double incomes_count = 0.0, costs_count = 0.0;
-	double value_count = 0.0;
-	double value = 0.0;
+	QStringList desc_order;
 
 	current_account = NULL;
-	current_tag = "";
-
-	bool b_expense = false, b_income = false;
 
 	bool assets_selected = accountCombo->isEnabled() && !accountCombo->allAccountsSelected();
-	bool description_selected = b_extra && payeeButton->isChecked() && descriptionCombo->isEnabled() && !descriptionCombo->allItemsSelected();
-	bool payee_selected = b_extra && descriptionButton->isChecked() && payeeCombo->isEnabled() && !payeeCombo->allItemsSelected();
+	bool single_assets = assets_selected && accountCombo->selectedAccounts().count() == 1;
 
 	bool include_subs = false;
+	int category_type = 0;
 
-	int i_source = sourceCombo->currentIndex();
-	if(first_source_account_index == 3 && i_source >= 3) i_source++;
-	if(i_source == 1) {
-		i_source = 0;
-		include_subs = true;
-	} else if(i_source == 2) {
-		i_source = -2;
-	} else if(i_source == 3) {
-		i_source = -1;
-	} else if(i_source > 3) {
-		i_source -= 3;
-		if(i_source - 1 < budget->expensesAccounts.count()) current_account = budget->expensesAccounts.at(i_source - 1);
-		else if(i_source - 1 - budget->expensesAccounts.count() < budget->incomesAccounts.count()) current_account = budget->incomesAccounts.at(i_source - 1 - budget->expensesAccounts.count());
-		else if(i_source - 1 - budget->expensesAccounts.count() - budget->incomesAccounts.count() < budget->tags.count()) current_tag = budget->tags.at(i_source - 1 - budget->expensesAccounts.count() - budget->incomesAccounts.count());
-		if(!current_account && current_tag.isEmpty()) return;
-		if(b_extra) {
-			if(current_account && subsButton->isChecked()) {
-				i_source = 1;
-				include_subs = !current_account->subCategories.isEmpty();
-			} else if(descriptionButton->isChecked()) {
-				if(!payee_selected) {
-					i_source = 1;
-				} else {
-					i_source = 3;
-				}
-			} else {
-				if(!description_selected) {
-					i_source = 2;
-				} else {
-					i_source = 4;
-				}
-			}
-		} else {
-			i_source = 1;
-			include_subs = current_account && subsButton->isChecked() && !current_account->subCategories.isEmpty();
-		}
+	QString title_string = tr("Expenses");
 
-	}
-
-	QDate first_date, last_date, curmonth;
-	if(fromButton->isChecked()) {
+	QDate first_date;
+	bool first_date_reached = false;
+	if(sourceCombo->currentIndex() == 4) {
+		first_date_reached = true;
+	} else if(fromButton->isChecked()) {
 		first_date = from_date;
 	} else {
 		for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
@@ -822,513 +752,252 @@ void CategoriesComparisonReport::updateDisplay() {
 		if(first_date.isNull()) first_date = QDate::currentDate();
 		if(first_date > to_date) first_date = to_date;
 	}
-	last_date = to_date;
 
-	int i_months =  0;
-	bool b_years = false;
-	if(monthsButton->isChecked()) {
-		curmonth = budget->lastBudgetDay(first_date);
-		i_months = 1;
-		while(curmonth < last_date) {
-			budget->addBudgetMonthsSetLast(curmonth, 1);
-			i_months++;
-		}
-	} else if(yearsButton->isChecked()) {
-		if(!fromButton->isChecked()) {
-			int year1 = budget->budgetYear(first_date);
-			int year2 = budget->budgetYear(last_date);
-			if(year2 - year1 > 1 && budget->dayOfBudgetYear(first_date) > 15) {
-				budget->addBudgetMonthsSetFirst(first_date, 12);
-				first_date = budget->firstBudgetDayOfYear(first_date);
-			}
-		}
-		b_years = true;
-		curmonth = budget->lastBudgetDayOfYear(first_date);
-		i_months = 1;
-		while(curmonth < last_date) {
-			budget->addBudgetMonthsSetLast(curmonth, 12);
-			i_months++;
-		}
-	}
-	bool b_tags = tagsButton->isChecked();
-	if(b_tags) {
-		for(size_t i = 0; i < 6; i++) {
-			enabled[i] = false;
-		}
-		for(int i = 0; i < budget->tags.count(); i++) {
-			tag_value[budget->tags[i]] = 0.0;
-			tag_costs[budget->tags[i]] = 0.0;
-			tag_incomes[budget->tags[i]] = 0.0;
-		}
-	}
-	if(i_months > 0) {
-		for(size_t i = 0; i < 6; i++) {
-			enabled[i] = false;
-		}
-		month_value.fill(0.0, i_months);
-		month_costs.fill(0.0, i_months);
-		month_incomes.fill(0.0, i_months);
-	}
-
-	AccountType type = ACCOUNT_TYPE_EXPENSES;
-	if(current_account) type = current_account->type();
-	if(i_source == -2) {
-		for(int i = 0; i < budget->tags.count(); i++) {
-			desc_values[budget->tags[i]] = 0.0;
-			desc_counts[budget->tags[i]] = 0.0;
-			desc_map[budget->tags[i]] = budget->tags[i];
-			if(i_months > 0) desc_month_values[budget->tags[i]].fill(0.0, i_months);
-			if(b_tags) {
-				for(int i2 = 0; i2 < budget->tags.count(); i2++) desc_tag_values[budget->tags[i]][budget->tags[i2]] = 0.0;
-			}
-		}
-	} else if(i_source == -1 || i_source == 0) {
-		if(i_source == -1) {
-			for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
-				--it;
-				Transaction *trans = *it;
-				if(trans->date() <= last_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-					if(trans->date() < first_date) break;
-					if(trans->type() == TRANSACTION_TYPE_EXPENSE && !desc_map.contains(((Expense*) trans)->payee().toLower())) {
-						QString desc = ((Expense*) trans)->payee().toLower();
-						desc_map[desc] = ((Expense*) trans)->payee();
-						desc_values[desc] = 0.0;
-						desc_counts[desc] = 0.0;
-						if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-						if(b_tags) {
-							for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-						}
-					} else if(trans->type() == TRANSACTION_TYPE_INCOME && !desc_map.contains(((Income*) trans)->payer().toLower())) {
-						QString desc = ((Income*) trans)->payer().toLower();
-						desc_map[desc] = ((Income*) trans)->payer();
-						desc_values[desc] = 0.0;
-						desc_counts[desc] = 0.0;
-						if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-						if(b_tags) {
-							for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-						}
-					}
-				}
-			}
-			Transaction *trans = NULL;
-			int split_i = 0;
-			for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
-				ScheduledTransaction *strans = *it;
-				while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
-					++it;
-					if(it == budget->scheduledTransactions.constEnd()) break;
-					strans = *it;
-				}
-				if(strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT) {
-					trans = ((SplitTransaction*) strans->transaction())->at(split_i);
-					split_i++;
-				} else {
-					trans = (Transaction*) strans->transaction();
-				}
-				if(trans->date() >= first_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-					if(trans->date() > last_date) break;
-					if(trans->type() == TRANSACTION_TYPE_EXPENSE && !desc_map.contains(((Expense*) trans)->payee().toLower())) {
-						QString desc = ((Expense*) trans)->payee().toLower();
-						desc_map[desc] = ((Expense*) trans)->payee();
-						desc_values[desc] = 0.0;
-						desc_counts[desc] = 0.0;
-						if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-						if(b_tags) {
-							for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-						}
-					} else if(trans->type() == TRANSACTION_TYPE_INCOME && !desc_map.contains(((Income*) trans)->payer().toLower())) {
-						QString desc = ((Income*) trans)->payer().toLower();
-						desc_map[desc] = ((Income*) trans)->payer();
-						desc_values[desc] = 0.0;
-						desc_counts[desc] = 0.0;
-						if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-						if(b_tags) {
-							for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-						}
-					}
-				}
-				if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
-					++it;
-					split_i = 0;
-				}
-			}
-		}
+	AccountType type;
+	if(sourceCombo->currentIndex() == 1 || sourceCombo->currentIndex() == 3) include_subs = true;
+	if(sourceCombo->currentIndex() == 0 || sourceCombo->currentIndex() == 1) {
+		type = ACCOUNT_TYPE_EXPENSES;
+		if(assets_selected) title_string = tr("Expenses, %1").arg(accountCombo->selectedAccountsText(2));
 		for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
 			CategoryAccount *account = *it;
 			if(include_subs || !account->parentCategory()) {
 				values[account] = 0.0;
 				counts[account] = 0.0;
-				if(i_months > 0) month_values[account].fill(0.0, i_months);
-				if(b_tags) {
-					for(int i = 0; i < budget->tags.count(); i++) tag_values[account][budget->tags[i]] = 0.0;
-				}
 			}
 		}
+	} else if(sourceCombo->currentIndex() == 2 || sourceCombo->currentIndex() == 3) {
+		if(assets_selected) title_string = tr("Incomes, %1").arg(accountCombo->selectedAccountsText(2));
+		else title_string = tr("Incomes");
+		type = ACCOUNT_TYPE_INCOMES;
 		for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
 			CategoryAccount *account = *it;
 			if(include_subs || !account->parentCategory()) {
 				values[account] = 0.0;
 				counts[account] = 0.0;
-				if(i_months > 0) month_values[account].fill(0.0, i_months);
-				if(b_tags) {
-					for(int i = 0; i < budget->tags.count(); i++) tag_values[account][budget->tags[i]] = 0.0;
-				}
 			}
 		}
-		if(i_months > 0) month_values[budget->null_incomes_account].fill(0.0, i_months);
-		if(b_tags) {
-			for(int i = 0; i < budget->tags.count(); i++) tag_values[budget->null_incomes_account][budget->tags[i]] = 0.0;
+	} else if(sourceCombo->currentIndex() == 4) {
+		title_string = tr("Accounts");
+		type = ACCOUNT_TYPE_ASSETS;
+		for(AccountList<AssetsAccount*>::const_iterator it = budget->assetsAccounts.constBegin(); it != budget->assetsAccounts.constEnd(); ++it) {
+			AssetsAccount *account = *it;
+			if(account != budget->balancingAccount) {
+				if(account->accountType() == ASSETS_TYPE_SECURITIES) {
+					values[account] = 0.0;
+				} else {
+					if(account->currency() && account->currency() != budget->defaultCurrency()) {
+						QDate d;
+						if(budget->defaultTransactionConversionRateDate() == TRANSACTION_CONVERSION_RATE_AT_DATE) {
+							for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
+								Transaction *trans = *it;
+								if(trans->relatesToAccount(account, false, true)) {
+									d = trans->date();
+									break;
+								}
+							}
+							values[account] = account->currency()->convertTo(account->initialBalance(), budget->defaultCurrency(), d);
+						} else {
+							values[account] = account->currency()->convertTo(account->initialBalance(), budget->defaultCurrency());
+						}
+					} else {
+						values[account] = account->initialBalance();
+					}
+				}
+				counts[account] = 0.0;
+			}
 		}
 	} else {
-		if(include_subs) {
-			values[current_account] = 0.0;
-			counts[current_account] = 0.0;
-			if(i_months > 0) month_values[current_account].fill(0.0, i_months);
-			if(b_tags) {
-				for(int i = 0; i < budget->tags.count(); i++) tag_values[current_account][budget->tags[i]] = 0.0;
+		type = ACCOUNT_TYPE_EXPENSES;
+		int i = sourceCombo->currentIndex() - 5;
+		if(i < (int) budget->expensesAccounts.count()) current_account = budget->expensesAccounts.at(i);
+		else current_account = budget->incomesAccounts.at(i - budget->expensesAccounts.count());
+		if(current_account) {
+			type = current_account->type();
+			if(assets_selected) {
+				if(type == ACCOUNT_TYPE_EXPENSES) title_string = tr("Expenses, %2: %1").arg(current_account->nameWithParent()).arg(accountCombo->selectedAccountsText(2));
+				else title_string = tr("Incomes, %2: %1").arg(current_account->nameWithParent()).arg(accountCombo->selectedAccountsText(2));
+			} else {
+				if(type == ACCOUNT_TYPE_EXPENSES) title_string = tr("Expenses: %1").arg(current_account->nameWithParent());
+				else title_string = tr("Incomes: %1").arg(current_account->nameWithParent());
 			}
-			for(AccountList<CategoryAccount*>::const_iterator it = current_account->subCategories.constBegin(); it != current_account->subCategories.constEnd(); ++it) {
-				CategoryAccount *account = *it;
-				values[account] = 0.0;
-				counts[account] = 0.0;
-				if(i_months > 0) month_values[account].fill(0.0, i_months);
-				if(b_tags) {
-					for(int i = 0; i < budget->tags.count(); i++) tag_values[account][budget->tags[i]] = 0.0;					}
+			category_type = categoryTypeCombo->currentIndex();
+			include_subs = !current_account->subCategories.isEmpty();
+			if(include_subs) {
+				category_type--;
+				if(category_type >= 0) include_subs = false;
 			}
-		} else {
-			for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
-				--it;
-				Transaction *trans = *it;
-				if(trans->date() <= last_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-					if(trans->date() < first_date) break;
-					if(((current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account)) || (!current_account && trans->hasTag(current_tag, true) && (trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-						if(i_source == 2 || i_source == 4) {
-							if(trans->type() == TRANSACTION_TYPE_EXPENSE && !desc_map.contains(((Expense*) trans)->payee().toLower())) {
-								QString desc = ((Expense*) trans)->payee().toLower();
-								desc_map[desc] = ((Expense*) trans)->payee();
-								desc_values[desc] = 0.0;
-								desc_counts[desc] = 0.0;
-								if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-								if(b_tags) {
-									for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
+			if(!b_extra && category_type == 1) category_type = 2;
+			if(include_subs) {
+				values[current_account] = 0.0;
+				counts[current_account] = 0.0;
+				for(AccountList<CategoryAccount*>::const_iterator it = current_account->subCategories.constBegin(); it != current_account->subCategories.constEnd(); ++it) {
+					Account *account = *it;
+					values[account] = 0.0;
+					counts[account] = 0.0;
+				}
+			} else {
+				for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
+					--it;
+					Transaction *trans = *it;
+					if(trans->date() <= to_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
+						if(trans->date() < first_date) break;
+						if((trans->fromAccount() == current_account || trans->toAccount() == current_account)) {
+							if(category_type == 0 && !desc_map.contains(trans->description().toLower())) {
+								desc_map[trans->description().toLower()] = trans->description();
+								desc_values[trans->description().toLower()] = 0.0;
+								desc_counts[trans->description().toLower()] = 0.0;
+							} else if(category_type == 1 && !desc_map.contains(trans->payee().toLower())) {
+								desc_map[trans->payee().toLower()] = trans->payee();
+								desc_values[trans->payee().toLower()] = 0.0;
+								desc_counts[trans->payee().toLower()] = 0.0;
+							} else if(category_type == 2) {
+								if(trans->tagsCount(true) == 0) {
+									if(!desc_map.contains(QString())) {
+										desc_map[QString()] = QString();
+										desc_values[QString()] = 0.0;
+										desc_counts[QString()] = 0.0;
+									}
+								} else {
+									for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
+										if(!desc_map.contains(trans->getTag(i2, true).toLower())) {
+											desc_map[trans->getTag(i2, true).toLower()] = trans->getTag(i2, true);
+											desc_values[trans->getTag(i2, true).toLower()] = 0.0;
+											desc_counts[trans->getTag(i2, true).toLower()] = 0.0;
+										}
+									}
 								}
-							} else if(trans->type() == TRANSACTION_TYPE_INCOME && !desc_map.contains(((Income*) trans)->payer().toLower())) {
-								QString desc = ((Income*) trans)->payer().toLower();
-								desc_map[desc] = ((Income*) trans)->payer();
-								desc_values[desc] = 0.0;
-								desc_counts[desc] = 0.0;
-								if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-								if(b_tags) {
-									for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-								}
-							}
-						} else if(!desc_map.contains(trans->description().toLower())) {
-							QString desc = trans->description().toLower();
-							desc_map[desc] = trans->description();
-							desc_values[desc] = 0.0;
-							desc_counts[desc] = 0.0;
-							if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-							if(b_tags) {
-								for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
 							}
 						}
 					}
 				}
-			}
-			Transaction *trans = NULL;
-			int split_i = 0;
-			for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
-				ScheduledTransaction *strans = *it;
-				while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
-					++it;
-					if(it == budget->scheduledTransactions.constEnd()) break;
-					strans = *it;
-				}
-				if(strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT) {
-					trans = ((SplitTransaction*) strans->transaction())->at(split_i);
-					split_i++;
-				} else {
-					trans = (Transaction*) strans->transaction();
-				}
-				if(trans->date() >= first_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-					if(trans->date() > last_date) break;
-					if(((current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account)) || (!current_account && trans->hasTag(current_tag, true) && (trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-						if(i_source == 2 || i_source == 4) {
-							if(trans->type() == TRANSACTION_TYPE_EXPENSE && !desc_map.contains(((Expense*) trans)->payee().toLower())) {
-								QString desc = ((Expense*) trans)->payee().toLower();
-								desc_map[desc] = ((Expense*) trans)->payee();
-								desc_values[desc] = 0.0;
-								desc_counts[desc] = 0.0;
-								if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-								if(b_tags) {
-									for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
+				int split_i = 0;
+				for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
+					ScheduledTransaction *strans = *it;
+					while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
+						++it;
+						if(it == budget->scheduledTransactions.constEnd()) break;
+						strans = *it;
+					}
+					Transaction *trans;
+					if(strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT) {
+						trans = ((SplitTransaction*) strans->transaction())->at(split_i);
+						split_i++;
+					} else {
+						trans = (Transaction*) strans->transaction();
+					}
+					if(trans->date() > to_date) break;
+					if(trans->date() >= first_date && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
+						if((trans->fromAccount() == current_account || trans->toAccount() == current_account)) {
+							if(category_type == 0 && !desc_map.contains(trans->description().toLower())) {
+								desc_map[trans->description().toLower()] = trans->description();
+								desc_values[trans->description().toLower()] = 0.0;
+								desc_counts[trans->description().toLower()] = 0.0;
+							} else if(category_type == 1 && !desc_map.contains(trans->payee().toLower())) {
+								desc_map[trans->payee().toLower()] = trans->payee();
+								desc_values[trans->payee().toLower()] = 0.0;
+								desc_counts[trans->payee().toLower()] = 0.0;
+							} else if(category_type == 2) {
+								if(trans->tagsCount(true) == 0) {
+									if(!desc_map.contains(QString())) {
+										desc_map[QString()] = QString();
+										desc_values[QString()] = 0.0;
+										desc_counts[QString()] = 0.0;
+									}
+								} else {
+									for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
+										if(!desc_map.contains(trans->getTag(i2, true).toLower())) {
+											desc_map[trans->getTag(i2, true).toLower()] = trans->getTag(i2, true);
+											desc_values[trans->getTag(i2, true).toLower()] = 0.0;
+											desc_counts[trans->getTag(i2, true).toLower()] = 0.0;
+										}
+									}
 								}
-							} else if(trans->type() == TRANSACTION_TYPE_INCOME && !desc_map.contains(((Income*) trans)->payer().toLower())) {
-								QString desc = ((Income*) trans)->payer().toLower();
-								desc_map[desc] = ((Income*) trans)->payer();
-								desc_values[desc] = 0.0;
-								desc_counts[desc] = 0.0;
-								if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-								if(b_tags) {
-									for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
-								}
-							}
-						} else if(!desc_map.contains(trans->description().toLower())) {
-							QString desc = trans->description().toLower();
-							desc_map[desc] = trans->description();
-							desc_values[desc] = 0.0;
-							desc_counts[desc] = 0.0;
-							if(i_months > 0) desc_month_values[desc].fill(0.0, i_months);
-							if(b_tags) {
-								for(int i = 0; i < budget->tags.count(); i++) desc_tag_values[desc][budget->tags[i]] = 0.0;
 							}
 						}
 					}
-				}
-				if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
-					++it;
-					split_i = 0;
+					if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
+						++it;
+						split_i = 0;
+					}
 				}
 			}
 		}
 	}
 
-	int month_index = 0;
-	if(i_months <= 0) month_index = -1;
+	Currency *currency = budget->defaultCurrency();
+	if(single_assets) currency = ((AssetsAccount*) accountCombo->selectedAccounts()[0])->currency();
 
-	bool first_date_reached = false;
 	for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constBegin(); it != budget->transactions.constEnd(); ++it) {
 		Transaction *trans = *it;
-		if(!first_date_reached && trans->date() >= first_date) {
-			first_date_reached = true;
-			if(trans->date() > last_date) break;
-			if(i_months > 0) {
-				curmonth = (b_years ? budget->lastBudgetDayOfYear(first_date) : budget->lastBudgetDay(first_date));
-				while(curmonth < trans->date()) {
-					budget->addBudgetMonthsSetLast(curmonth, b_years ? 12 : 1);
-					month_index++;
-				}
-			}
-		} else if(first_date_reached && trans->date() > last_date) {
-			break;
-		} else if(first_date_reached && i_months > 0 && trans->date() > curmonth) {
-			while(curmonth < trans->date()) {
-				budget->addBudgetMonthsSetLast(curmonth, b_years ? 12 : 1);
-				month_index++;
-			}
-		}
+		if(!first_date_reached && trans->date() >= first_date) first_date_reached = true;
+		else if(first_date_reached && trans->date() > to_date) break;
 		if(first_date_reached && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-			if((current_account && !include_subs) || !current_tag.isEmpty()) {
-				int sign = 1;
-				bool include = false;
-				if(current_account) {
-					if(trans->fromAccount() == current_account && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-						include = true;
-						if(type == ACCOUNT_TYPE_INCOMES) sign = 1;
-						else sign = -1;
-					} else if(trans->toAccount() == current_account && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-						include = true;
-						if(type == ACCOUNT_TYPE_EXPENSES) sign = 1;
-						else sign = -1;
-					}
-				} else if(trans->hasTag(current_tag, true)) {
-					if(i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans))))) {
-						include = true;
-						if(trans->type() == TRANSACTION_TYPE_EXPENSE) {b_expense = true; sign = -1;}
-						else if(trans->type() == TRANSACTION_TYPE_INCOME) {b_income = true; sign = 1;}
-						else include = false;
-					}
-				}
-				if(include) {
-					double v = trans->value(true) * sign;
-					if(i_source == 2 || i_source == 4) {
-						if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-							value += v;
-							value_count += trans->quantity();
-							QString desc = ((Expense*) trans)->payee().toLower();
-							desc_values[desc] += v;
-							if(month_index >= 0) desc_month_values[desc][month_index] += v;
-							if(month_index >= 0) month_value[month_index] += v;
-							desc_counts[desc] += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									desc_tag_values[desc][trans->getTag(i, true)] += v;
-									tag_value[trans->getTag(i, true)] += v;
-								}
-							}
-						} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-							value += v;
-							value_count += trans->quantity();
-							QString desc = ((Income*) trans)->payer().toLower();
-							desc_values[desc] += v;
-							if(month_index >= 0) desc_month_values[desc][month_index] += v;
-							if(month_index >= 0) month_value[month_index] += v;
-							desc_counts[desc] += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									desc_tag_values[desc][trans->getTag(i, true)] += v;
-									tag_value[trans->getTag(i, true)] += v;
-								}
-							}
-						}
-					} else {
-						value += v;
-						value_count += trans->quantity();
-						QString desc = trans->description().toLower();
-						desc_values[desc] += v;
-						if(month_index >= 0) desc_month_values[desc][month_index] += v;
-						if(month_index >= 0) month_value[month_index] += v;
-						desc_counts[desc] += trans->quantity();
-						if(b_tags) {
+			if(current_account && !include_subs) {
+				int sgn = 0;
+				if(trans->fromAccount() == current_account) sgn = (type == ACCOUNT_TYPE_EXPENSES ? -1 : 1);
+				else if(trans->toAccount() == current_account) sgn = (type == ACCOUNT_TYPE_EXPENSES ? 1 : -1);
+				if(sgn != 0) {
+					if(category_type == 0) {
+						desc_values[trans->description().toLower()] += trans->value(!single_assets) * sgn;
+						desc_counts[trans->description().toLower()] += trans->quantity();
+					} else if(category_type == 1) {
+						desc_values[trans->payee().toLower()] += trans->value(!single_assets) * sgn;
+						desc_counts[trans->payee().toLower()] += trans->quantity();
+					} else if(category_type == 2) {
+						if(trans->tagsCount(true) == 0) {
+							desc_values[QString()] += trans->value(!single_assets) * sgn;
+							desc_counts[QString()] += trans->quantity();
+						} else {
 							for(int i = 0; i < trans->tagsCount(true); i++) {
-								desc_tag_values[desc][trans->getTag(i, true)] += v;
-								tag_value[trans->getTag(i, true)] += v;
+								desc_values[trans->getTag(i, true).toLower()] += trans->value(!single_assets) * sgn;
+								desc_counts[trans->getTag(i, true).toLower()] += trans->quantity();
 							}
 						}
 					}
 				}
-			} else if(i_source == -1) {
-				double v = trans->value(true);
-				if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-					value -= v;
-					value_count += trans->quantity();
-					QString desc = ((Expense*) trans)->payee().toLower();
-					desc_values[desc] -= v;
-					if(month_index >= 0) desc_month_values[desc][month_index] -= v;
-					if(month_index >= 0) month_value[month_index] -= v;
-					desc_counts[desc] += trans->quantity();
-					if(b_tags) {
-						for(int i = 0; i < trans->tagsCount(true); i++) {
-							desc_tag_values[desc][trans->getTag(i, true)] -= v;
-							tag_value[trans->getTag(i, true)] -= v;
-						}
+			} else if(type == ACCOUNT_TYPE_ASSETS) {
+				if(trans->fromAccount()->type() == ACCOUNT_TYPE_ASSETS && trans->fromAccount() != budget->balancingAccount) {
+					if(((AssetsAccount*) trans->fromAccount())->accountType() != ASSETS_TYPE_SECURITIES) {
+						values[trans->fromAccount()] -= trans->fromValue(!single_assets);
 					}
-				} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-					value += v;
-					value_count += trans->quantity();
-					QString desc = ((Income*) trans)->payer().toLower();
-					desc_values[desc] += v;
-					if(month_index >= 0) desc_month_values[desc][month_index] += v;
-					if(month_index >= 0) month_value[month_index] += v;
-					desc_counts[desc] += trans->quantity();
-					if(b_tags) {
-						for(int i = 0; i < trans->tagsCount(true); i++) {
-							desc_tag_values[desc][trans->getTag(i, true)] += v;
-							tag_value[trans->getTag(i, true)] += v;
-						}
+					if(trans->toAccount() != budget->balancingAccount) {
+						counts[trans->fromAccount()] += trans->quantity();
 					}
 				}
-			} else if(i_source == -2) {
-				if(trans->tagsCount(true) > 0) {
-					double v = trans->value(true);
-					if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-						b_expense = true;
-						value -= v;
-						value_count += trans->quantity();
-						for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
-							QString desc = trans->getTag(i2, true);
-							desc_values[desc] -= v;
-							if(month_index >= 0) desc_month_values[desc][month_index] -= v;
-							if(month_index >= 0) month_value[month_index] -= v;
-							desc_counts[desc] += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									desc_tag_values[desc][trans->getTag(i, true)] -= v;
-								}
-							}
-						}
-					} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-						b_income = true;
-						value += v;
-						value_count += trans->quantity();
-						for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
-							QString desc = trans->getTag(i2, true);
-							desc_values[desc] += v;
-							if(month_index >= 0) desc_month_values[desc][month_index] += v;
-							if(month_index >= 0) month_value[month_index] += v;
-							desc_counts[desc] += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									desc_tag_values[desc][trans->getTag(i, true)] += v;
-								}
-							}
-						}
+				if(trans->toAccount()->type() == ACCOUNT_TYPE_ASSETS && trans->toAccount() != budget->balancingAccount) {
+					if(((AssetsAccount*) trans->toAccount())->accountType() != ASSETS_TYPE_SECURITIES) {
+						values[trans->toAccount()] += trans->toValue(!single_assets);
+					}
+					if(trans->fromAccount() != budget->balancingAccount) {
+						counts[trans->toAccount()] += trans->quantity();
 					}
 				}
 			} else {
-				double v = trans->value(true);
 				Account *from_account = trans->fromAccount();
 				if(!include_subs) from_account = from_account->topAccount();
 				Account *to_account = trans->toAccount();
 				if(!include_subs) to_account = to_account->topAccount();
-				while(true) {
-					bool b_top = (current_account || !include_subs) || (from_account == from_account->topAccount() && to_account == to_account->topAccount());
-					if(!current_account || to_account->topAccount() == current_account || from_account->topAccount() == current_account) {
-						if(from_account->type() == ACCOUNT_TYPE_EXPENSES) {
-							values[from_account] -= v;
-							if(month_index >= 0) month_values[from_account][month_index] -= v;
-							if(b_top) costs -= v;
-							if(b_top && month_index >= 0) month_costs[month_index] -= v;
-							counts[from_account] += trans->quantity();
-							if(b_top) costs_count += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									tag_values[from_account][trans->getTag(i, true)] -= v;
-									if(b_top) tag_costs[trans->getTag(i, true)] -= v;
-								}
-							}
-						} else if(from_account->type() == ACCOUNT_TYPE_INCOMES) {
-							values[from_account] += v;
-							if(month_index >= 0) month_values[from_account][month_index] += v;
-							if(b_top) incomes += v;
-							if(b_top && month_index >= 0) month_incomes[month_index] += v;
-							counts[from_account] += trans->quantity();
-							if(b_top) incomes_count += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									tag_values[from_account][trans->getTag(i, true)] += v;
-									if(b_top) tag_incomes[trans->getTag(i, true)] += v;
-								}
-							}
-						} else if(to_account->type() == ACCOUNT_TYPE_EXPENSES) {
-							values[to_account] += v;
-							if(month_index >= 0) month_values[to_account][month_index] += v;
-							if(b_top) costs += v;
-							if(b_top && month_index >= 0) month_costs[month_index] += v;
-							counts[to_account] += trans->quantity();
-							if(b_top) costs_count += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									tag_values[to_account][trans->getTag(i, true)] += v;
-									if(b_top) tag_costs[trans->getTag(i, true)] += v;
-								}
-							}
-						} else if(to_account->type() == ACCOUNT_TYPE_INCOMES) {
-							values[to_account] -= v;
-							if(month_index >= 0) month_values[to_account][month_index] -= v;
-							if(b_top) incomes -= v;
-							if(b_top && month_index >= 0) month_incomes[month_index] -= v;
-							counts[to_account] += trans->quantity();
-							if(b_top) incomes_count += trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									tag_values[to_account][trans->getTag(i, true)] -= v;
-									if(b_top) tag_incomes[trans->getTag(i, true)] -= v;
-								}
-							}
-						}
+				if((!current_account || to_account->topAccount() == current_account || from_account->topAccount() == current_account) && (to_account->type() == type || from_account->type() == type)) {
+					if(from_account->type() == ACCOUNT_TYPE_EXPENSES) {
+						values[from_account] -= trans->value(!single_assets);
+						counts[from_account] += trans->quantity();
+					} else if(from_account->type() == ACCOUNT_TYPE_INCOMES) {
+						values[from_account] += trans->value(!single_assets);
+						counts[from_account] += trans->quantity();
+					} else if(to_account->type() == ACCOUNT_TYPE_EXPENSES) {
+						values[to_account] += trans->value(!single_assets);
+						counts[to_account] += trans->quantity();
+					} else if(to_account->type() == ACCOUNT_TYPE_INCOMES) {
+						values[to_account] -= trans->value(!single_assets);
+						counts[to_account] += trans->quantity();
 					}
-					if(b_top) break;
-					from_account = from_account->topAccount();
-					to_account = to_account->topAccount();
 				}
 			}
 		}
 	}
 	first_date_reached = false;
-	if(i_months > 0) month_index = 0;
-	Transaction *trans = NULL;
 	int split_i = 0;
+	Transaction *trans = NULL;
 	for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
 		ScheduledTransaction *strans = *it;
 		while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
@@ -1342,867 +1011,803 @@ void CategoriesComparisonReport::updateDisplay() {
 		} else {
 			trans = (Transaction*) strans->transaction();
 		}
-		if(!first_date_reached && trans->date() >= first_date) {
-			first_date_reached = true;
-			if(trans->date() > last_date) break;
-			if(i_months > 0) {
-				curmonth = (b_years ? budget->lastBudgetDayOfYear(first_date) : budget->lastBudgetDay(first_date));
-				while(curmonth < trans->date()) {
-					budget->addBudgetMonthsSetLast(curmonth, b_years ? 12 : 1);
-					month_index++;
-				}
-			}
-		} else if(first_date_reached && trans->date() > last_date) {
-			break;
-		} else if(first_date_reached && i_months > 0 && trans->date() > curmonth) {
-			while(curmonth < trans->date()) {
-				budget->addBudgetMonthsSetLast(curmonth, b_years ? 12 : 1);
-				month_index++;
-			}
-		}
+		if(!first_date_reached && trans->date() >= first_date) first_date_reached = true;
+		if(first_date_reached && trans->date() > to_date) break;
 		if(first_date_reached && (!assets_selected || accountCombo->testTransactionRelation(trans))) {
-			QDate last_month_date, first_month_date;
-			int month_index2 = month_index;
-			if(i_months > 0) {
-				first_month_date = (b_years ? budget->firstBudgetDayOfYear(curmonth) : budget->firstBudgetDay(curmonth));
-				last_month_date = curmonth;
-			} else {
-				first_month_date = first_date;
-				last_month_date = last_date;
-			}
-			do {
-				if((current_account && !include_subs) || !current_tag.isEmpty()) {
-					int sign = 1;
-					bool include = false;
-					if(current_account) {
-						if(trans->fromAccount() == current_account && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-							include = true;
-							if(type == ACCOUNT_TYPE_INCOMES) sign = 1;
-							else sign = -1;
-						} else if(trans->toAccount() == current_account && (i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans)))))) {
-							include = true;
-							if(type == ACCOUNT_TYPE_EXPENSES) sign = 1;
-							else sign = -1;
-						}
-					} else if(trans->hasTag(current_tag, true)) {
-						if(i_source <= 2 || (i_source == 4 && descriptionCombo->testTransaction(trans)) || (i_source == 3 && ((trans->type() == TRANSACTION_TYPE_EXPENSE && payeeCombo->testTransaction(trans)) || (trans->type() == TRANSACTION_TYPE_INCOME && payeeCombo->testTransaction(trans))))) {
-							include = true;
-							if(trans->type() == TRANSACTION_TYPE_EXPENSE) {b_expense = true; sign = -1;}
-							else if(trans->type() == TRANSACTION_TYPE_INCOME) {b_income = true; sign = 1;}
-							else include = false;
-						}
-					}
-					if(include) {
-						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-						double v = trans->value(true) * sign;
-						if(i_source == 2 || i_source == 4) {
-							if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-								QString desc = ((Expense*) trans)->payee().toLower();
-								desc_values[desc] += v * count;
-								value += v * count;
-								if(month_index >= 0) desc_month_values[desc][month_index2] += v * count;
-								if(month_index >= 0) month_value[month_index2] += v * count;
-								desc_counts[desc] += count * trans->quantity();
-								value_count += count * trans->quantity();
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										desc_tag_values[desc][trans->getTag(i, true)] += v * count;
-										tag_value[trans->getTag(i, true)] += v * count;
-									}
-								}
-							} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-								QString desc = ((Income*) trans)->payer().toLower();
-								desc_values[desc] += v * count;
-								value += v * count;
-								if(month_index >= 0) desc_month_values[desc][month_index2] += v * count;
-								if(month_index >= 0) month_value[month_index2] += v * count;
-								desc_counts[desc] += count * trans->quantity();
-								value_count += count * trans->quantity();
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										desc_tag_values[desc][trans->getTag(i, true)] += v * count;
-										tag_value[trans->getTag(i, true)] += v * count;
-									}
-								}
-							}
+			if(current_account && !include_subs) {
+				int sgn = 0;
+				if(trans->fromAccount() == current_account) sgn = (type == ACCOUNT_TYPE_EXPENSES ? -1 : 1);
+				else if(trans->toAccount() == current_account) sgn = (type == ACCOUNT_TYPE_EXPENSES ? 1 : -1);
+				if(sgn != 0) {
+					int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_date, to_date) : 1;
+					if(category_type == 0) {
+						desc_values[trans->description().toLower()] += trans->value(!single_assets) * sgn * count;
+						desc_counts[trans->description().toLower()] += count * trans->quantity();
+					} else if(category_type == 1) {
+						desc_values[trans->payee().toLower()] += trans->value(!single_assets) * sgn * count;
+						desc_counts[trans->payee().toLower()] += count * trans->quantity();
+					} else if(category_type == 2) {
+						if(trans->tagsCount(true) == 0) {
+							desc_values[QString()] += trans->value(!single_assets) * sgn * count;
+							desc_counts[QString()] += count * trans->quantity();
 						} else {
-							QString desc = trans->description().toLower();
-							desc_values[desc] += v * count;
-							value += v * count;
-							if(month_index >= 0) desc_month_values[desc][month_index2] += v * count;
-							if(month_index >= 0) month_value[month_index2] += v * count;
-							desc_counts[desc] += count * trans->quantity();
-							value_count += count * trans->quantity();
-							if(b_tags) {
-								for(int i = 0; i < trans->tagsCount(true); i++) {
-									desc_tag_values[desc][trans->getTag(i, true)] += v * count;
-									tag_value[trans->getTag(i, true)] += v * count;
-								}
-							}
-						}
-					}
-				} else if(i_source == -1) {
-					int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-					double v = trans->value(true);
-					if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-						QString desc = ((Expense*) trans)->payee().toLower();
-						desc_values[desc] -= v * count;
-						value -= v * count;
-						if(month_index >= 0) desc_month_values[desc][month_index2] -= v * count;
-						if(month_index >= 0) month_value[month_index2] -= v * count;
-						desc_counts[desc] += count * trans->quantity();
-						value_count += count * trans->quantity();
-						if(b_tags) {
 							for(int i = 0; i < trans->tagsCount(true); i++) {
-								desc_tag_values[desc][trans->getTag(i, true)] -= v * count;
-								tag_value[trans->getTag(i, true)] -= v * count;
+								desc_values[trans->getTag(i, true).toLower()] += trans->value(!single_assets) * sgn * count;
+								desc_counts[trans->getTag(i, true).toLower()] += count * trans->quantity();
 							}
 						}
-					} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-						QString desc = ((Income*) trans)->payer().toLower();
-						desc_values[desc] += v * count;
-						value += v * count;
-						if(month_index >= 0) desc_month_values[desc][month_index2] += v * count;
-						if(month_index >= 0) month_value[month_index2] += v * count;
-						desc_counts[desc] += count * trans->quantity();
-						value_count += count * trans->quantity();
-						if(b_tags) {
-							for(int i = 0; i < trans->tagsCount(true); i++) {
-								desc_tag_values[desc][trans->getTag(i, true)] += v * count;
-								tag_value[trans->getTag(i, true)] += v * count;
-							}
-						}
-					}
-				}  else if(i_source == -2) {
-					if(trans->tagsCount(true) > 0) {
-						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-						double v = trans->value(true);
-						if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-							b_expense = true;
-							value -= v;
-							value_count += trans->quantity();
-							for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
-								QString desc = trans->getTag(i2, true);
-								tag_value[desc] -= v * count;
-								if(month_index >= 0) desc_month_values[desc][month_index2] -= v * count;
-								if(month_index >= 0) month_value[month_index2] -= v * count;
-								tag_counts[desc] += trans->quantity() * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										desc_tag_values[desc][trans->getTag(i, true)] -= v * count;
-									}
-								}
-							}
-						} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-							b_income = true;
-							value += v;
-							value_count += trans->quantity();
-							for(int i2 = 0; i2 < trans->tagsCount(true); i2++) {
-								QString desc = trans->getTag(i2, true);
-								desc_values[desc] += v * count;
-								if(month_index >= 0) desc_month_values[desc][month_index2] += v * count;
-								if(month_index >= 0) month_value[month_index2] += v * count;
-								desc_counts[desc] += trans->quantity() * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										desc_tag_values[desc][trans->getTag(i, true)] += v * count;
-									}
-								}
-							}
-						}
-					}
-				} else {
-					Account *from_account = trans->fromAccount();
-					if(!include_subs) from_account = from_account->topAccount();
-					Account *to_account = trans->toAccount();
-					if(!include_subs) to_account = to_account->topAccount();
-					double v = trans->value(true);
-					while(true) {
-						bool b_top = (current_account || !include_subs) || (from_account == from_account->topAccount() && to_account == to_account->topAccount());
-						if(!current_account || to_account->topAccount() == current_account || from_account->topAccount() == current_account) {
-							if(from_account->type() == ACCOUNT_TYPE_EXPENSES) {
-								int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-								counts[from_account] += count * trans->quantity();
-								values[from_account] -= v * count;
-								if(month_index2 >= 0) month_values[from_account][month_index2] -= v * count;
-								if(b_top && month_index2 >= 0) month_costs[month_index2] -= v * count;
-								if(b_top) costs_count += count * trans->quantity();
-								if(b_top) costs -= v * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										tag_values[from_account][trans->getTag(i, true)] -= v * count;
-										if(b_top) tag_costs[trans->getTag(i, true)] -= v * count;
-									}
-								}
-							} else if(from_account->type() == ACCOUNT_TYPE_INCOMES) {
-								int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-								counts[from_account] += count * trans->quantity();
-								values[from_account] += v * count;
-								if(month_index2 >= 0) month_values[from_account][month_index2] += v * count;
-								if(b_top && month_index2 >= 0) month_incomes[month_index2] += v * count;
-								if(b_top) incomes_count += count * trans->quantity();
-								if(b_top) incomes += v * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										tag_values[from_account][trans->getTag(i, true)] += v * count;
-										if(b_top) tag_incomes[trans->getTag(i, true)] += v * count;
-									}
-								}
-							} else if(to_account->type() == ACCOUNT_TYPE_EXPENSES) {
-								int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-								counts[to_account] += count * trans->quantity();
-								values[to_account] += v * count;
-								if(month_index2 >= 0) month_values[to_account][month_index2] += v * count;
-								if(b_top && month_index2 >= 0) month_costs[month_index2] += v * count;
-								if(b_top) costs_count += count * trans->quantity();
-								if(b_top) costs += v * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										tag_values[to_account][trans->getTag(i, true)] += v * count;
-										if(b_top) tag_costs[trans->getTag(i, true)] += v * count;
-									}
-								}
-							} else if(to_account->type() == ACCOUNT_TYPE_INCOMES) {
-								int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_month_date, last_month_date) : 1;
-								counts[to_account] += count * trans->quantity();
-								values[to_account] -= v * count;
-								if(month_index2 >= 0) month_values[to_account][month_index2] -= v * count;
-								if(b_top && month_index2 >= 0) month_incomes[month_index2] -= v * count;
-								if(b_top) incomes_count += count * trans->quantity();
-								if(b_top) incomes -= v * count;
-								if(b_tags) {
-									for(int i = 0; i < trans->tagsCount(true); i++) {
-										tag_values[to_account][trans->getTag(i, true)] -= v * count;
-										if(b_top) tag_incomes[trans->getTag(i, true)] -= v * count;
-									}
-								}
-							}
-						}
-						if(b_top) break;
-						from_account = from_account->topAccount();
-						to_account = to_account->topAccount();
 					}
 				}
-				if(i_months > 0) {
-					month_index2++;
-					budget->addBudgetMonthsSetFirst(first_month_date, b_years ? 12 : 1);
-					budget->addBudgetMonthsSetLast(last_month_date, b_years ? 12 : 1);
+			} else if(type == ACCOUNT_TYPE_ASSETS) {
+				if(trans->fromAccount()->type() == ACCOUNT_TYPE_ASSETS && trans->fromAccount() != budget->balancingAccount) {
+					int count = strans->recurrence() ? strans->recurrence()->countOccurrences(to_date) : 1;
+					if(trans->toAccount() != budget->balancingAccount) {
+						counts[trans->fromAccount()] += count *  trans->quantity();
+					}
+					if(((AssetsAccount*) trans->fromAccount())->accountType() != ASSETS_TYPE_SECURITIES) {
+						values[trans->fromAccount()] -= trans->fromValue(!single_assets) * count;
+					}
 				}
-			} while(i_months > 0 && month_index2 < i_months && strans->recurrence());
+				if(trans->toAccount()->type() == ACCOUNT_TYPE_ASSETS && trans->toAccount() != budget->balancingAccount) {
+					int count = strans->recurrence() ? strans->recurrence()->countOccurrences(to_date) : 1;
+					if(trans->fromAccount() != budget->balancingAccount) {
+						counts[trans->toAccount()] += count *  trans->quantity();
+					}
+					if(((AssetsAccount*) trans->toAccount())->accountType() != ASSETS_TYPE_SECURITIES) {
+						values[trans->toAccount()] += trans->toValue(!single_assets) * count;
+					}
+				}
+			} else {
+				Account *from_account = trans->fromAccount();
+				if(!include_subs) from_account = from_account->topAccount();
+				Account *to_account = trans->toAccount();
+				if(!include_subs) to_account = to_account->topAccount();
+				if((!current_account || to_account->topAccount() == current_account || from_account->topAccount() == current_account) && (to_account->type() == type || from_account->type() == type)) {
+					if(from_account->type() == ACCOUNT_TYPE_EXPENSES) {
+						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_date, to_date) : 1;
+						counts[trans->fromAccount()] += count *  trans->quantity();
+						values[trans->fromAccount()] -= trans->value(!single_assets) * count;
+					} else if(from_account->type() == ACCOUNT_TYPE_INCOMES) {
+						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_date, to_date) : 1;
+						counts[trans->fromAccount()] += count;
+						values[trans->fromAccount()] += trans->value(!single_assets) * count;
+					} else if(to_account->type() == ACCOUNT_TYPE_EXPENSES) {
+						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_date, to_date) : 1;
+						counts[trans->toAccount()] += count *  trans->quantity();
+						values[trans->toAccount()] += trans->value(!single_assets) * count;
+					} else if(to_account->type() == ACCOUNT_TYPE_INCOMES) {
+						int count = strans->recurrence() ? strans->recurrence()->countOccurrences(first_date, to_date) : 1;
+						counts[trans->toAccount()] += count;
+						values[trans->toAccount()] -= trans->value(!single_assets) * count;
+					}
+				}
+			}
 		}
 		if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
 			++it;
 			split_i = 0;
 		}
 	}
-	if(current_account && include_subs) {
-		if(type == ACCOUNT_TYPE_EXPENSES) {
-			value = costs - incomes;
-			value_count = costs_count + incomes_count;
-			for(int i = i_months - 1; i >= 0; i--) {
-				month_value[i] = month_costs[i] - month_incomes[i];
-			}
-		} else {
-			value = incomes - costs;
-			value_count = incomes_count + costs_count;
-			for(int i = i_months - 1; i >= 0; i--) {
-				month_value[i] = month_incomes[i] - month_costs[i];
-			}
+
+	if(type == ACCOUNT_TYPE_ASSETS) {
+		for(SecurityList<Security*>::const_iterator it = budget->securities.constBegin(); it != budget->securities.constEnd(); ++it) {
+			Security *security = *it;
+			double val = security->value(to_date, -1);
+			values[security->account()] += val;
 		}
 	}
 
-	bool b_negate = false;
-	if(!b_income && b_expense) {type = ACCOUNT_TYPE_EXPENSES; b_negate = true;}
-	else if(b_income && !b_expense) type = ACCOUNT_TYPE_INCOMES;
-	else if(!current_tag.isEmpty() || i_source == -2) type = ACCOUNT_TYPE_ASSETS;
+	/*int days = first_date.daysTo(to_date) + 1;
+	double months = budget->monthsBetweenDates(first_date, to_date, true), years = budget->yearsBetweenDates(first_date, to_date, true);*/
 
-	source = "";
-	QString title;
-	int ptype = b_extra ? payeeCombo->itemType() : 0;
-	if(assets_selected) {
-		if((current_account || !current_tag.isEmpty()) && type == ACCOUNT_TYPE_EXPENSES) {
-			if(b_extra) payeeCombo->setItemType(2);
-			if(include_subs) title = tr("Expenses, %2: %1").arg(current_account ? current_account->name() : current_tag).arg(accountCombo->selectedAccountsText(2));
-			else if(i_source == 4) title = tr("Expenses, %3: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(descriptionCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else if(i_source == 3) title = tr("Expenses, %3: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(payeeCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else title = tr("Expenses, %2: %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(accountCombo->selectedAccountsText(2));
-		} else if((current_account || !current_tag.isEmpty()) && type == ACCOUNT_TYPE_INCOMES) {
-			if(b_extra) payeeCombo->setItemType(3);
-			if(include_subs) title = tr("Incomes, %2: %1").arg(current_account ? current_account->name() : current_tag).arg(accountCombo->selectedAccountsText(2));
-			else if(i_source == 4) title = tr("Incomes, %3: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(descriptionCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else if(i_source == 3) title = tr("Incomes, %3: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(payeeCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else title = tr("Incomes, %2: %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(accountCombo->selectedAccountsText(2));
-		} else if(!current_tag.isEmpty()) {
-			if(b_extra) payeeCombo->setItemType((b_income && !b_expense) ? 3 : 2);
-			if(i_source == 4) title = tr("%3: %2, %1").arg(current_tag).arg(descriptionCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else if(i_source == 3) title = tr("%3: %2, %1").arg(current_tag).arg(payeeCombo->selectedItemsText(2)).arg(accountCombo->selectedAccountsText(2));
-			else title = tr("%2: %1").arg(current_tag).arg(accountCombo->selectedAccountsText(2));
-		} else if(i_source == -2) {
-			if(type == ACCOUNT_TYPE_EXPENSES) title = tr("Expenses, %2: %1").arg(tr("Tags")).arg(accountCombo->selectedAccountsText(2));
-			else if(type == ACCOUNT_TYPE_INCOMES) title = tr("Incomes, %2: %1").arg(tr("Tags")).arg(accountCombo->selectedAccountsText(2));
-			else title = tr("Tags, %1").arg(accountCombo->selectedAccountsText(2));
-		} else {
-			title = tr("Incomes & Expenses, %1").arg(accountCombo->selectedAccountsText(2));
-		}
-	} else {
-		if((current_account || !current_tag.isEmpty()) && type == ACCOUNT_TYPE_EXPENSES) {
-			if(b_extra) payeeCombo->setItemType(2);
-			if(include_subs) title = tr("Expenses: %1").arg(current_account ? current_account->name() : current_tag);
-			else if(i_source == 4) title = tr("Expenses: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(descriptionCombo->selectedItemsText(2));
-			else if(i_source == 3) title = tr("Expenses: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(payeeCombo->selectedItemsText(2));
-			else title = tr("Expenses: %1").arg(current_account ? current_account->nameWithParent() : current_tag);
-		} else if((current_account || !current_tag.isEmpty()) && type == ACCOUNT_TYPE_INCOMES) {
-			if(b_extra) payeeCombo->setItemType(3);
-			if(include_subs) title = tr("Incomes: %1").arg(current_account ? current_account->name() : current_tag);
-			else if(i_source == 4) title = tr("Incomes: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(descriptionCombo->selectedItemsText(2));
-			else if(i_source == 3) title = tr("Incomes: %2, %1").arg(current_account ? current_account->nameWithParent() : current_tag).arg(payeeCombo->selectedItemsText(2));
-			else title = tr("Incomes: %1").arg(current_account ? current_account->nameWithParent() : current_tag);
-		} else if(!current_tag.isEmpty()) {
-			if(b_extra) payeeCombo->setItemType((b_income && !b_expense) ? 3 : 2);
-			if(i_source == 4) title = tr("%2, %1").arg(current_tag).arg(descriptionCombo->selectedItemsText(2));
-			else if(i_source == 3) title = tr("%2, %1").arg(current_tag).arg(payeeCombo->selectedItemsText(2));
-			else title = current_tag;
-		} else if(i_source == -2) {
-			if(type == ACCOUNT_TYPE_EXPENSES) title = tr("Expenses: %1").arg(tr("Tags"));
-			else if(type == ACCOUNT_TYPE_INCOMES) title = tr("Incomes: %1").arg(tr("Tags"));
-			else title = tr("Tags");
-		} else {
-			title = tr("Incomes & Expenses");
-		}
-	}
-	if(b_extra) payeeCombo->setItemType(ptype);
+#ifdef QT_CHARTS_LIB
+	int chart_type = typeCombo->currentIndex() + 1;
+#else
+	int chart_type = 0;
+#endif
+	if(chart_type == 1 && type == ACCOUNT_TYPE_ASSETS) chart_type = 0;
 
-	QStringList tags;
-	bool b_incomes = !b_tags, b_expenses = !b_tags;
-	if(b_tags) {
-		for(int i = 0; i < budget->tags.count(); i++) {
-			if(!b_incomes && tag_incomes[budget->tags[i]] != 0.0) b_incomes = true;
-			if(!b_expenses && tag_costs[budget->tags[i]] != 0.0) b_expenses = true;
-			if(tag_value[budget->tags[i]] != 0.0 || tag_incomes[budget->tags[i]] != 0.0 || tag_costs[budget->tags[i]] != 0.0) {
-				tags << budget->tags[i];
-			}
-		}
-		if(tags.isEmpty()) tags = budget->tags;
-	}
-	if(!b_incomes && !b_expenses) {b_incomes = true; b_expenses = true;}
+	Account *account = NULL;
+	QMap<QString, double>::iterator it_desc = desc_values.begin();
+	QMap<QString, double>::iterator it_desc_end = desc_values.end();
 
-	QTextStream outf(&source, QIODevice::WriteOnly);
-	outf << "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">" << '\n';
-	outf << "<html>" << '\n';
-	outf << "\t<head>" << '\n';
-	outf << "\t\t<title>";
-	outf << htmlize_string(title);
-	outf << "</title>" << '\n';
-	outf << "\t\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">" << '\n';
-	outf << "\t\t<meta name=\"GENERATOR\" content=\"" << qApp->applicationDisplayName() << "\">" << '\n';
-	outf << "\t</head>" << '\n';
-	outf << "\t<body bgcolor=\"white\" style=\"color: black; margin-top: 10; margin-bottom: 10; margin-left: 10; margin-right: 10\">" << '\n';
-	if(fromButton->isChecked()) outf << "\t\t<h2 align=\"center\">" << tr("%1 (%2&ndash;%3)", "html format; %1: title; %2: from date; %3: to date").arg(htmlize_string(title)).arg(htmlize_string(QLocale().toString(first_date, QLocale::ShortFormat))).arg(htmlize_string(QLocale().toString(last_date, QLocale::ShortFormat))) << "</h2>" << '\n' << "\t\t<br>";
-	else outf << "\t\t<h2 align=\"center\">" << (QLocale().language() == QLocale::French ? tr("%1 (au %2)", "html format; %1: title; %2: to date") : tr("%1 (to %2)", "html format; %1: title; %2: to date")).arg(htmlize_string(title)).arg(htmlize_string(QLocale().toString(last_date, QLocale::ShortFormat))) << "</h2>" << '\n' << "\t\t<br>";
-	outf << "\t\t<table width=\"100%\" border=\"0.5\" style=\"border-style: solid; border-color: #cccccc\" cellspacing=\"0\" cellpadding=\"5\">" << '\n';
-	outf << "\t\t\t<thead align=\"left\">" << '\n';
-	outf << "\t\t\t\t<tr bgcolor=\"#f0f0f0\">" << '\n';
-#define FIRST_COL "\t\t\t\t\t<td align=\"left\">"
-#define EVEN_COL "<td nowrap align=\"right\">"
-#define ODD_COL "<td nowrap align=\"right\">"
-#define FIRST_COL_TOP "\t\t\t\t\t<th align=\"left\">"
-#define EVEN_COL_TOP "\t\t\t\t\t<th align=\"left\">"
-#define ODD_COL_TOP "\t\t\t\t\t<th align=\"left\">"
-#define FIRST_COL_DIV "\t\t\t\t\t<td align=\"left\"><b>"
-#define EVEN_COL_DIV "<td nowrap align=\"right\"><b>"
-#define ODD_COL_DIV "<td nowrap align=\"right\"><b>"
-#define FIRST_COL_BOTTOM "\t\t\t\t\t<td align=\"left\"><b>"
-#define EVEN_COL_BOTTOM "\t\t\t\t\t<td nowrap align=\"right\"><b>"
-#define ODD_COL_BOTTOM "\t\t\t\t\t<td nowrap align=\"right\"><b>"
-	int col = 1;
-	if((current_account || !current_tag.isEmpty() || i_source == -2) && type == ACCOUNT_TYPE_EXPENSES) {
-		if(i_source == -2) outf << FIRST_COL_TOP << htmlize_string(tr("Tag")) << "</th>";
-		else if(include_subs) outf << FIRST_COL_TOP << htmlize_string(tr("Category")) << "</th>";
-		else if(i_source == 2 || i_source == 4) outf << FIRST_COL_TOP << htmlize_string(tr("Payee")) << "</th>";
-		else outf << FIRST_COL_TOP << htmlize_string(tr("Description", "Referring to the transaction description property (transaction title/generic article name)")) << "</th>";
-		if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Cost")) << "</th>"; col++;}
-	} else if((current_account || !current_tag.isEmpty() || i_source == -2) && type == ACCOUNT_TYPE_INCOMES) {
-		if(i_source == -2) outf << FIRST_COL_TOP << htmlize_string(tr("Tag")) << "</th>";
-		else if(include_subs) outf << FIRST_COL_TOP << htmlize_string(tr("Category")) << "</th>";
-		else if(i_source == 2 || i_source == 4) outf << FIRST_COL_TOP << htmlize_string(tr("Payer")) << "</th>";
-		else outf << FIRST_COL_TOP << htmlize_string(tr("Description", "Referring to the transaction description property (transaction title/generic article name)")) << "</th>";
-		if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Income")) << "</th>"; col++;}
-	} else if(!current_tag.isEmpty()) {
-		if(i_source == 2 || i_source == 4) {
-			if(b_expense && !b_income) outf << FIRST_COL_TOP << htmlize_string(tr("Payee")) << "</th>";
-			else if(!b_expense && b_income) outf << FIRST_COL_TOP << htmlize_string(tr("Payer")) << "</th>";
-			else outf << FIRST_COL_TOP << htmlize_string(tr("Payee/Payer")) << "</th>";
-		} else outf << FIRST_COL_TOP << htmlize_string(tr("Description", "Referring to the transaction description property (transaction title/generic article name)")) << "</th>";
-		if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Value")) << "</th>"; col++;}
-	} else {
-		if(i_source == -1) outf << FIRST_COL_TOP << htmlize_string(tr("Payee/Payer")) << "</th>";
-		else if(i_source == -2) outf << FIRST_COL_TOP << htmlize_string(tr("Tag")) << "</th>";
-		else outf << FIRST_COL_TOP << htmlize_string(tr("Category")) << "</th>";
-		if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Value")) << "</th>"; col++;}
-	}
-	if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Daily Average")) << "</th>"; col++;}
-	if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Monthly Average")) << "</th>"; col++;}
-	if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Yearly Average")) << "</th>"; col++;}
-	if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Quantity")) << "</th>"; col++;}
-	if((current_account || !current_tag.isEmpty() || i_source == -2) && type == ACCOUNT_TYPE_EXPENSES) {
-		if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Average Cost")) << "</th>";
-	} else if((current_account || !current_tag.isEmpty() || i_source == -2) && type == ACCOUNT_TYPE_INCOMES) {
-		if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Average Income")) << "</th>";
-	} else {
-		if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Average Value")) << "</th>";
-	}
-	if(i_months > 0) {
-		curmonth = last_date;
-		for(int i = i_months - 1; i >= 0; i--) {
-			outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(b_years ? budget->budgetYearString(curmonth, false) : ((i_months > 12 && curmonth.month() == 12) ? QLocale().toString(curmonth, "MMM yyyy") : QLocale().toString(curmonth, "MMM"))) << "</th>"; col++;
-			budget->addBudgetMonthsSetFirst(curmonth, b_years ? -12 : -1);
-		}
-		outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tr("Total")) << "</th>"; col++;
-	} else if(b_tags) {
-		for(int i = 0; i < tags.count(); i++) {
-			outf << (col % 2 == 1 ? ODD_COL_TOP : EVEN_COL_TOP) << htmlize_string(tags[i]) << "</th>"; col++;
-		}
-	}
-	outf << "\t\t\t\t</tr>" << '\n';
-	outf << "\t\t\t</thead>" << '\n';
-	outf << "\t\t\t<tbody>" << '\n';
-	int days = first_date.daysTo(last_date) + 1;
-	double months = budget->monthsBetweenDates(first_date, last_date, true), years = budget->yearsBetweenDates(first_date, last_date, true);
-	int i_count_frac = 0;
-	double intpart = 0.0;
+	double value = 0.0;
+	double vmax = 0.0;
+	double remaining_value = 0.0;
+	if(current_account && !include_subs) {
+		while(it_desc != it_desc_end) {
+			if(chart_type == 1 || it_desc.value() >= 0.0) value += it_desc.value();
+			if(it_desc.value() >= 0.01 || (chart_type > 0 && it_desc.value() <= -0.01)) {
+				bool b = false;
+				if(abs(it_desc.value()) > vmax) vmax = abs(it_desc.value());
+				for(int i = 0; i < desc_order.count(); i++) {
+					if(it_desc.value() > desc_values[desc_order.at(i)]) {
+						desc_order.insert(i, it_desc.key());
 
-	if((current_account && !include_subs) || !current_tag.isEmpty() || i_source == -1 || i_source == -2) {
-		QMap<QString, double>::iterator it_e = desc_counts.end();
-		for(QMap<QString, double>::iterator it = desc_counts.begin(); it != it_e; ++it) {
-			if(modf(it.value(), &intpart) != 0.0) {
-				i_count_frac = 2;
-				break;
-			}
-		}
-	} else if(current_account) {
-		if(modf(counts[current_account], &intpart) != 0.0) {
-			i_count_frac = 2;
-		} else {
-			for(AccountList<CategoryAccount*>::const_iterator it = current_account->subCategories.constBegin(); it != current_account->subCategories.constEnd(); ++it) {
-				CategoryAccount *account = *it;
-				if(modf(counts[account], &intpart) != 0.0) {
-					i_count_frac = 2;
-					break;
+						b = true;
+						break;
+					}
 				}
+				if(!b) desc_order.push_back(it_desc.key());
+			}
+			++it_desc;
+		}
+	}
+
+	if((chart_type <= 1 && desc_order.size() > 9) || (chart_type == 2 && desc_order.size() > 12)) {
+		while((chart_type <= 1 && desc_order.size() > 8) || (chart_type == 2 && desc_order.size() > 11)) {
+			remaining_value += desc_values[desc_order.back()];
+			desc_order.pop_back();
+		}
+	} else if(desc_order.size() > 5 && chart_type <= 1) {
+		int n = 0;
+		for(int i = desc_order.size() - 1; i > 0; i--) {
+			double v = abs(desc_values[desc_order[i]]);
+			if((v / value) < 0.01 && v < (vmax / 10)) {
+				n++;
 			}
 		}
-	} else {
-		for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
-			CategoryAccount *account = *it;
-			if((include_subs || !account->parentCategory()) && modf(counts[account], &intpart) != 0.0) {
-				i_count_frac = 2;
-				break;
-			}
-		}
-		if(i_count_frac == 0) {
-			for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
-				CategoryAccount *account = *it;
-				if((include_subs || !account->parentCategory()) && modf(counts[account], &intpart) != 0.0) {
-					i_count_frac = 2;
-					break;
+		if(n > 1) {
+			for(int i = desc_order.size() - 1; i > 0; i--) {
+				double v = abs(desc_values[desc_order[i]]);
+				if((v / value) < 0.01 && v < (vmax / 10)) {
+					remaining_value += desc_values[desc_order[i]];
+					desc_order.removeAt(i);
 				}
 			}
 		}
 	}
-	if(current_account || i_source == -1 || i_source == -2 || !current_tag.isEmpty()) {
+
+	if(desc_order.count() > 0 && remaining_value != 0.0) {
+		if(category_type == 1) desc_order.push_back(type == ACCOUNT_TYPE_INCOMES ? tr("Other payers") : tr("Other payees"));
+		else if(category_type == 2) desc_order.push_back(tr("Other tags"));
+		else desc_order.push_back(tr("Other descriptions", "Referring to the transaction description property (transaction title/generic article name)"));
+		desc_values[desc_order.last()] = remaining_value;
+		desc_map[desc_order.last()] = desc_order.last();
+	}
+
+	QList<Account*> account_order;
+	int account_index = 0;
+	account = NULL;
+	if(current_account) {
 		if(include_subs) {
-			CategoryAccount *account = NULL;
-			bool ca_done = false;
-			if(values[current_account] == 0.0 && counts[current_account] == 0.0) {
-				ca_done = true;
-				if(i_months > 0) {
-					for(int i = i_months - 1; i >= 0; i--) {
-						if(month_values[current_account][i] != 0.0) {ca_done = false; break;}
-					}
-				} else if(b_tags) {
-					for(int i = 0; i < tags.count(); i++) {
-						if(tag_values[account][tags[i]] != 0.0) {ca_done = false; break;}
-					}
+			if(account_index < current_account->subCategories.size()) account = current_account->subCategories.at(account_index);
+		}
+	} else if(type == ACCOUNT_TYPE_ASSETS) {
+		if(account_index < budget->assetsAccounts.size()) {
+			account = budget->assetsAccounts.at(account_index);
+			if(account == budget->balancingAccount) {
+				++account_index;
+				if(account_index < budget->assetsAccounts.size()) {
+					account = budget->assetsAccounts.at(account_index);
 				}
-			}
-			for(AccountList<CategoryAccount*>::const_iterator it = current_account->subCategories.constBegin(); !ca_done || it != current_account->subCategories.constEnd();) {
-				if(!ca_done && (it == current_account->subCategories.constEnd() || QString::localeAwareCompare(current_account->name(), (*it)->name()) < 0)) {
-					account = current_account;
-					ca_done = true;
-				} else {
-					account = *it;
-					++it;
-				}
-				outf << "\t\t\t\t<tr>" << '\n';
-				outf << FIRST_COL << htmlize_string(account->name()) << "</td>";
-				col = 1;
-				if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account])) << "</td>"; col++;}
-				if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / days)) << "</td>"; col++;}
-				if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / months)) << "</td>"; col++;}
-				if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account] / years)) << "</td>"; col++;}
-				if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</td>"; col++;}
-				if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (values[account] / counts[account]))) << "</td>";
-				if(i_months > 0) {
-					for(int i = i_months - 1; i >= 0; i--) {
-						outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(month_values[account][i])) << "</td>"; col++;
-					}
-					outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(values[account])) << "</td>"; col++;
-				} else if(b_tags) {
-					for(int i = 0; i < tags.count(); i++) {
-						outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(tag_values[account][tags[i]])) << "</td>"; col++;
-					}
-				}
-				outf << "\n";
-				outf << "\t\t\t\t</tr>" << '\n';
-			}
-		} else {
-			QMap<QString, double>::iterator it_e = desc_values.end();
-			QMap<QString, double>::iterator itc = desc_counts.begin();
-			QMap<QString, double>::iterator it = desc_values.begin();
-			QMap<QString, QVector<double> >::iterator mit = desc_month_values.begin();
-			QMap<QString, QMap<QString, double> >::iterator tit = desc_tag_values.begin();
-			while(it != it_e) {
-				outf << "\t\t\t\t<tr>" << '\n';
-				if(it.key().isEmpty()) {
-					if((i_source == 4 || i_source == 2) && type == ACCOUNT_TYPE_EXPENSES) outf << FIRST_COL << htmlize_string(tr("No payee")) << "</td>";
-					else if((i_source == 4 || i_source == 2) && type == ACCOUNT_TYPE_INCOMES) outf << FIRST_COL << htmlize_string(tr("No payer")) << "</td>";
-					else if(i_source == -1 || i_source == 4 || i_source == 2) outf << FIRST_COL << htmlize_string(tr("No payee/payer")) << "</td>";
-					else outf << FIRST_COL << htmlize_string(tr("No description", "Referring to the transaction description property (transaction title/generic article name)")) << "</td>";
-				} else {
-					outf << FIRST_COL << htmlize_string(desc_map[it.key()]) << "</td>";
-				}
-				col = 1;
-				if(b_negate) it.value() = -it.value();
-				if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(it.value())) << "</td>"; col++;}
-				if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(it.value() / days)) << "</td>"; col++;}
-				if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(it.value() / months)) << "</td>"; col++;}
-				if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(it.value() / years)) << "</td>"; col++;}
-				if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatValue(itc.value(), i_count_frac)) << "</td>"; col++;}
-				if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(itc.value() == 0.0 ? 0.0 : (it.value() / itc.value()))) << "</td>";
-				if(i_months > 0) {
-					for(int i = i_months - 1; i >= 0; i--) {
-						outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(b_negate ? -mit.value()[i] : mit.value()[i])) << "</td>"; col++;
-					}
-					outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(it.value())) << "</td>"; col++;
-				} else if(b_tags) {
-					for(int i = 0; i < tags.count(); i++) {
-						outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << htmlize_string(budget->formatMoney(b_negate ? -tit.value()[tags[i]] : tit.value()[tags[i]])) << "</td>"; col++;
-					}
-				}
-				outf << "\n";
-				outf << "\t\t\t\t</tr>" << '\n';
-				++it; ++itc;
-				if(i_months > 0) ++mit;
-				else if(b_tags) ++tit;
 			}
 		}
-		if(!b_tags && i_source != -2) {
-			outf << "\t\t\t\t<tr bgcolor=\"#f0f0f0\">" << '\n';
-			outf << FIRST_COL_BOTTOM << htmlize_string(tr("Total")) << "</b></td>";
-			col = 1;
-			if(b_negate) value = -value;
-			if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value)) << "</b></td>"; col++;}
-			if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value / days)) << "</b></td>"; col++;}
-			if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value / months)) << "</b></td>"; col++;}
-			if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value / years)) << "</b></td>"; col++;}
-			if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatValue(value_count, i_count_frac)) << "</b></td>"; col++;}
-			if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value_count == 0.0 ? 0.0 : (value / value_count))) << "</b></td>";
-			if(i_months > 0) {
-				for(int i = i_months - 1; i >= 0; i--) {
-					outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(b_negate ? -month_value[i] : month_value[i])) << "</b></td>"; col++;
-				}
-				outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(value)) << "</b></td>"; col++;
-			} else if(b_tags) {
-				for(int i = 0; i < tags.count(); i++) {
-					outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(b_negate ? -tag_value[tags[i]] : tag_value[tags[i]])) << "</b></td>"; col++;
-				}
-			}
-			outf << "\n";
-			outf << "\t\t\t\t</tr>" << '\n';
-		}
+	} else if(type == ACCOUNT_TYPE_EXPENSES) {
+		if(account_index < budget->expensesAccounts.size()) account = budget->expensesAccounts.at(account_index);
 	} else {
-		if(b_incomes) {
-			for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
-				CategoryAccount *account = *it;
-				if(include_subs || !account->parentCategory()) {
-					outf << "\t\t\t\t<tr>" << '\n';
-					if(account->parentCategory()) {
-						outf << FIRST_COL << "<i>" << htmlize_string(account->nameWithParent()) << "</i></td>";
-						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(values[account])) << "</i></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(values[account] / days)) << "</i></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(values[account] / months)) << "</i></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(values[account] / years)) << "</i></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</i></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (values[account] / counts[account]))) << "</i></td>";
-						if(i_months > 0) {
-							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(month_values[account][i])) << "</i></td>"; col++;
-							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(values[account])) << "</i></td>"; col++;
-						} else if(b_tags) {
-							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(tag_values[account][tags[i]])) << "</i></td>"; col++;
-							}
-						}
-					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
-						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account])) << "</b></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / days)) << "</b></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / months)) << "</b></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account] / years)) << "</b></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</b></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (values[account] / counts[account]))) << "</b></td>";
-						if(i_months > 0) {
-							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(month_values[account][i])) << "</b></td>"; col++;
-							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(values[account])) << "</b></td>"; col++;
-						} else if(b_tags) {
-							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(tag_values[account][tags[i]])) << "</b></td>"; col++;
-							}
-						}
-					}
-					outf << "\n";
-					outf << "\t\t\t\t</tr>" << '\n';
+		if(account_index < budget->incomesAccounts.size()) account = budget->incomesAccounts.at(account_index);
+	}
+	while(account) {
+		if(!current_account && include_subs) {
+			while(account && ((CategoryAccount*) account)->subCategories.size() > 0) {
+				if(values[account] != 0.0) break;
+				++account_index;
+				account = NULL;
+				if(type == ACCOUNT_TYPE_EXPENSES && account_index < budget->expensesAccounts.size()) account = budget->expensesAccounts.at(account_index);
+				else if(type == ACCOUNT_TYPE_INCOMES && account_index < budget->incomesAccounts.size()) account = budget->incomesAccounts.at(account_index);
+			}
+			if(!account) break;
+		} else if(!current_account && type != ACCOUNT_TYPE_ASSETS) {
+			while(account && account->topAccount() != account) {
+				++account_index;
+				account = NULL;
+				if(type == ACCOUNT_TYPE_EXPENSES && account_index < budget->expensesAccounts.size()) account = budget->expensesAccounts.at(account_index);
+				else if(type == ACCOUNT_TYPE_INCOMES && account_index < budget->incomesAccounts.size()) account = budget->incomesAccounts.at(account_index);
+			}
+			if(!account) break;
+		}
+		if(values[account] > 0.0) value += values[account];
+		if(values[account] >= 0.01 || (chart_type > 0 && values[account] <= -0.01)) {
+			bool b = false;
+			if(abs(values[account]) > vmax) vmax = abs(values[account]);
+			for(int i = 0; i < account_order.count(); i++) {
+				if(values[account] > values[account_order.at(i)]) {
+					account_order.insert(i, account);
 
+					b = true;
+					break;
 				}
 			}
-			outf << "\t\t\t\t<tr bgcolor=\"#f0f0f0\">" << '\n';
-			outf << FIRST_COL_DIV << htmlize_string(b_expenses ? tr("Total incomes") : tr("Total")) << "</b></td>";
-			col = 1;
-			if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes)) << "</b></td>"; col++;}
-			if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes / days)) << "</b></td>"; col++;}
-			if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes / months)) << "</b></td>"; col++;}
-			if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes / years)) << "</b></td>"; col++;}
-			if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatValue(incomes_count, i_count_frac)) << "</b></td>"; col++;}
-			if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes_count == 0.0 ? 0.0 : (incomes / incomes_count))) << "</b></td>";
-			if(i_months > 0) {
-				for(int i = i_months - 1; i >= 0; i--) {
-					outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(month_incomes[i])) << "</b></td>"; col++;
-				}
-				outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(incomes)) << "</b></td>"; col++;
-			} else if(b_tags) {
-				for(int i = 0; i < tags.count(); i++) {
-					outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(tag_incomes[tags[i]])) << "</b></td>"; col++;
-				}
-			}
-			outf << "\n";
-			outf << "\t\t\t\t</tr>" << '\n';
+			if(!b) account_order.push_back(account);
 		}
-		if(b_expenses) {
-			for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
-				CategoryAccount *account = *it;
-				if(include_subs || !account->parentCategory()) {
-					outf << "\t\t\t\t<tr>" << '\n';
-					if(account->parentCategory()) {
-						outf << FIRST_COL << "<i>" << htmlize_string(account->nameWithParent()) << "</i></td>";
-						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-values[account])) << "</i></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-values[account] / days)) << "</i></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-values[account] / months)) << "</i></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-values[account] / years)) << "</i></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</i></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (-values[account] / counts[account]))) << "</i></td>";
-						if(i_months > 0) {
-							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-month_values[account][i])) << "</i></td>"; col++;
-							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-values[account])) << "</i></td>"; col++;
-						} else if(b_tags) {
-							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<i>" << htmlize_string(budget->formatMoney(-tag_values[account][tags[i]])) << "</i></td>"; col++;
-							}
-						}
-					} else {
-						outf << FIRST_COL << "<b>" << htmlize_string(account->nameWithParent()) << "</b></td>";
-						col = 1;
-						if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account])) << "</b></td>"; col++;}
-						if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / days)) << "</b></td>"; col++;}
-						if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / months)) << "</b></td>"; col++;}
-						if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account] / years)) << "</b></td>"; col++;}
-						if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatValue(counts[account], i_count_frac)) << "</b></td>"; col++;}
-						if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(counts[account] == 0.0 ? 0.0 : (-values[account] / counts[account]))) << "</b></td>";
-						if(i_months > 0) {
-							for(int i = i_months - 1; i >= 0; i--) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-month_values[account][i])) << "</b></td>"; col++;
-							}
-							outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-values[account])) << "</b></td>"; col++;
-						} else if(b_tags) {
-							for(int i = 0; i < tags.count(); i++) {
-								outf << (col % 2 == 1 ? ODD_COL : EVEN_COL) << "<b>" << htmlize_string(budget->formatMoney(-tag_values[account][tags[i]])) << "</b></td>"; col++;
-							}
-						}
+		++account_index;
+		if(current_account) {
+			if(include_subs && account != current_account) {
+				if(account_index < current_account->subCategories.size()) account = current_account->subCategories.at(account_index);
+				else if(values[current_account] >= 0.01 || values[current_account] <= -0.01) account = current_account;
+				else account = NULL;
+			} else {
+				account = NULL;
+			}
+		} else if(type == ACCOUNT_TYPE_ASSETS) {
+			account = NULL;
+			if(account_index < budget->assetsAccounts.size()) {
+				account = budget->assetsAccounts.at(account_index);
+				if(account == budget->balancingAccount) {
+					++account_index;
+					if(account_index < budget->assetsAccounts.size()) {
+						account = budget->assetsAccounts.at(account_index);
 					}
-					outf << "\n";
-					outf << "\t\t\t\t</tr>" << '\n';
 				}
 			}
-			outf << "\t\t\t\t<tr bgcolor=\"#f0f0f0\">" << '\n';
-			outf << FIRST_COL_BOTTOM << htmlize_string(b_incomes ? tr("Total expenses") : tr("Total")) << "</b></td>";
-			col = 1;
-			if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-costs)) << "</b></td>"; col++;}
-			if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-costs / days)) << "</b></td>"; col++;}
-			if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-costs / months)) << "</b></td>"; col++;}
-			if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-costs / years)) << "</b></td>"; col++;}
-			if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatValue(costs_count, i_count_frac)) << "</b></td>"; col++;}
-			if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(costs_count == 0.0 ? 0.0 : (-costs / costs_count))) << "</b></td>";
-			if(i_months > 0) {
-				for(int i = i_months - 1; i >= 0; i--) {
-					outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-month_costs[i])) << "</b></td>"; col++;
-				}
-				outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-costs)) << "</b></td>"; col++;
-			} else if(b_tags) {
-				for(int i = 0; i < tags.count(); i++) {
-					outf << (col % 2 == 1 ? ODD_COL_DIV : EVEN_COL_DIV) << htmlize_string(budget->formatMoney(-tag_costs[tags[i]])) << "</b></td>"; col++;
-				}
-			}
-			outf << "\n";
-			outf << "\t\t\t\t</tr>" << '\n';
-		}
-		if(b_incomes && b_expenses) {
-			outf << "\t\t\t\t<tr bgcolor=\"#f0f0f0\">" << '\n';
-			outf << FIRST_COL_BOTTOM << htmlize_string(tr("Total (Profits)")) << "</b></td>";
-			col = 1;
-			if(enabled[0]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(incomes - costs)) << "</b></td>"; col++;}
-			if(enabled[1]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney((incomes - costs) / days)) << "</b></td>"; col++;}
-			if(enabled[2]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney((incomes - costs) / months)) << "</b></td>"; col++;}
-			if(enabled[3]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney((incomes - costs) / years)) << "</b></td>"; col++;}
-			if(enabled[4]) {outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatValue(incomes_count + costs_count, i_count_frac)) << "</b></td>"; col++;}
-			if(enabled[5]) outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney((incomes_count + costs_count) == 0.0 ? 0.0 : ((incomes - costs) / (incomes_count + costs_count)))) << "</b></td>";
-			if(i_months > 0) {
-				for(int i = i_months - 1; i >= 0; i--) {
-					outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(month_incomes[i] - month_costs[i])) << "</b></td>"; col++;
-				}
-				outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(incomes - costs)) << "</b></td>"; col++;
-			} else if(b_tags) {
-				for(int i = 0; i < tags.count(); i++) {
-					outf << (col % 2 == 1 ? ODD_COL_BOTTOM : EVEN_COL_BOTTOM) << htmlize_string(budget->formatMoney(tag_incomes[tags[i]] - tag_costs[tags[i]])) << "</b></td>"; col++;
-				}
-			}
-			outf << "\n";
-			outf << "\t\t\t\t</tr>" << '\n';
+		} else if(type == ACCOUNT_TYPE_EXPENSES) {
+			account = NULL;
+			if(account_index < budget->expensesAccounts.size()) account = budget->expensesAccounts.at(account_index);
+		} else {
+			account = NULL;
+			if(account_index < budget->incomesAccounts.size()) account = budget->incomesAccounts.at(account_index);
 		}
 	}
-	outf << "\t\t\t</tbody>" << '\n';
-	outf << "\t\t</table>" << '\n';
-	outf << "\t</body>" << '\n';
-	outf << "</html>" << '\n';
-	htmlview->setLineWrapMode(QTextEdit::NoWrap);
-	htmlview->setHtml(source);
-	if(htmlview->document()->size().width() < htmlview->width()) htmlview->setLineWrapMode(QTextEdit::WidgetWidth);
+
+	if(account_order.size() > 5 && chart_type <= 1) {
+		if(account_order.size() > 9) {
+			values[NULL] = 0.0;
+			while(account_order.size() > 8) {
+				values[NULL] += values[account_order.back()];
+				account_order.pop_back();
+			}
+			account_order.push_back(NULL);
+		} else {
+			int n = 0;
+			for(int i = account_order.size() - 1; i > 0; i--) {
+				double v = abs(values[account_order[i]]);
+				if((v / value) < 0.01 && v < (vmax / 10)) {
+					n++;
+				}
+			}
+			if(n > 1) {
+				values[NULL] = 0.0;
+				for(int i = account_order.size() - 1; i > 0; i--) {
+					double v = abs(values[account_order[i]]);
+					if((v / value) < 0.01 && v < (vmax / 10)) {
+						values[NULL] += values[account_order[i]];
+						account_order.removeAt(i);
+					}
+				}
+				account_order.push_back(NULL);
+			}
+		}
+	}
+
+#ifdef QT_CHARTS_LIB
+
+	int theme = themeCombo->currentData().toInt();
+
+	QPieSeries *pie_series = NULL;
+	QAbstractBarSeries *bar_series = NULL;
+	double maxvalue = 0.0, minvalue = 0.0;
+
+	if(chart_type <= 1) {
+		pie_series = new QPieSeries();
+	} else if(chart_type == 3) {
+		bar_series = new QBarSeries();
+	} else {
+		bar_series = new QHorizontalBarSeries();
+	}
+
+	QBarSet *bar_set = NULL;
+	QBarCategoryAxis *b_axis = NULL;
+	if(chart_type > 1) {
+		bar_set = new QBarSet("");
+		if(theme < 0) bar_set->setBrush(getBarBrush(0, 1));
+		b_axis = new QBarCategoryAxis();
+	}
+
+	account = NULL;
+	int index = 0;
+	bool show_legend = false;
+	if(chart_type == 2) {
+		index = account_order.size() - 1;
+		if(index < 0) index = desc_order.size() - 1;
+	}
+	while((chart_type == 2 && index >= 0) || (chart_type != 2 && (index < account_order.count() || (current_account && index < desc_order.size())))) {
+		QString legend_string;
+		double legend_value = 0.0;
+		double current_value = 0.0;
+		if(account_order.isEmpty()) {
+			if(desc_order[index].isEmpty()) {
+				if(category_type == 1) legend_string = (type == ACCOUNT_TYPE_INCOMES ? tr("No payer") : tr("No payee"));
+				else if(category_type == 2) legend_string = tr("No tag");
+				else legend_string = tr("No description", "Referring to the transaction description property (transaction title/generic article name)");
+			} else {
+				legend_string = desc_map[desc_order[index]];
+			}
+			current_value = desc_values[desc_order[index]];
+		} else {
+			account = account_order.at(index);
+			if(!account) {
+				if(type == ACCOUNT_TYPE_ASSETS) legend_string = tr("Other accounts");
+				else legend_string = tr("Other categories");
+			} else if(current_account) legend_string = account->name();
+			else legend_string = account->nameWithParent();
+			current_value = values[account];
+		}
+
+		if(chart_type <= 1) {
+			int deci = 0;
+			if(valueButton->isChecked()) {
+				legend_value = current_value;
+				if(legend_value < 100.0) deci = currency->fractionalDigits();
+			} else {
+				legend_value = (current_value * 100) / value;
+				if(legend_value < 10.0 && legend_value > -10.0) {
+					legend_value = round(legend_value * 10.0) / 10.0;
+					deci = 1;
+				}
+			}
+			QPieSlice *slice = pie_series->append(QString("%1 (%2)").arg(legend_string).arg(valueButton->isChecked() ? currency->formatValue(legend_value, deci) : budget->formatValue(legend_value, deci) + "%"), current_value);
+			if(theme < 0) {
+				slice->setBrush(getPieBrush(index, account_order.size() > 0 ? account_order.size() : desc_order.size()));
+				slice->setLabelColor(Qt::black);
+				slice->setBorderColor(Qt::white);
+				slice->setBorderWidth(1);
+			}
+			slice->setLabelArmLengthFactor(0.1);
+			slice->setExplodeDistanceFactor(0.1);
+			if((current_value * 100) / value >= 8.0) {
+				slice->setLabelVisible(true);
+			} else {
+				show_legend = true;
+			}
+		} else {
+			b_axis->append(legend_string);
+			bar_set->append(current_value);
+			if(current_value > maxvalue) maxvalue = current_value;
+			if(current_value < minvalue) minvalue = current_value;
+			show_legend = true;
+		}
+
+		if(chart_type == 2) index--;
+		else index++;
+	}
+
+	chart->removeAllSeries();
+
+	foreach(QAbstractAxis* axis, chart->axes()) {
+		chart->removeAxis(axis);
+	}
+	axis_x = NULL;
+	axis_y = NULL;
+
+	if(theme < 0) {
+		chart->setBackgroundBrush(Qt::white);
+		chart->setTitleBrush(Qt::black);
+		chart->setPlotAreaBackgroundVisible(false);
+		chart->legend()->setBackgroundVisible(false);
+		chart->legend()->setColor(Qt::white);
+		chart->legend()->setLabelColor(Qt::black);
+	}
+
+	chart->setLocalizeNumbers((chart_type <= 1 && (budget->decimal_separator != "." || budget->decimal_separator == QLocale().decimalPoint())) || (chart_type > 1 && (budget->monetary_decimal_separator != "." || budget->monetary_decimal_separator == QLocale().decimalPoint() || ((maxvalue - minvalue) >= 50.0 && (budget->monetary_group_separator == QLocale().groupSeparator() || QLocale().groupSeparator() == ' ' || QLocale().groupSeparator() == QChar(0x202F) || QLocale().groupSeparator() == QChar(0x2009))))));
+
+	if(chart_type <= 1) {
+		series = pie_series;
+		pie_series->setPieSize(0.78);
+		pie_series->setVerticalPosition(0.52);
+		connect(pie_series, SIGNAL(hovered(QPieSlice*, bool)), this, SLOT(sliceHovered(QPieSlice*, bool)));
+		connect(pie_series, SIGNAL(clicked(QPieSlice*)), this, SLOT(sliceClicked(QPieSlice*)));
+		chart->addSeries(series);
+	} else {
+		series = bar_series;
+		bar_series->append(bar_set);
+		bar_series->setBarWidth(2.0 / 3.0);
+		chart->addSeries(series);
+
+		int y_lines = 5, y_minor = 0;
+		calculate_minmax_lines(maxvalue, minvalue, y_lines, y_minor, 0);
+		QValueAxis *v_axis = new QValueAxis();
+		//v_axis->setAlignment(Qt::AlignTop | Qt::AlignBottom);
+		v_axis->setRange(minvalue, maxvalue);
+		v_axis->setTickCount(y_lines + 1);
+		v_axis->setMinorTickCount(chart_type == 2 ? 0 : y_minor);
+		if((maxvalue - minvalue) >= 50.0) v_axis->setLabelFormat(QString("%.0f"));
+		else v_axis->setLabelFormat(QString("%.%1f").arg(QString::number(currency->fractionalDigits())));
+
+		if(type == ACCOUNT_TYPE_ASSETS) v_axis->setTitleText(tr("Value") + QString(" (%1)").arg(currency->symbol(true)));
+		else if(type == ACCOUNT_TYPE_INCOMES) v_axis->setTitleText(tr("Income") + QString(" (%1)").arg(currency->symbol(true)));
+		else v_axis->setTitleText(tr("Cost") + QString(" (%1)").arg(currency->symbol(true)));
+
+		if(theme < 0) {
+			v_axis->setLinePen(QPen(Qt::darkGray, 1));
+			v_axis->setLabelsColor(Qt::black);
+			b_axis->setLinePen(QPen(Qt::darkGray, 1));
+			b_axis->setLabelsColor(Qt::black);
+			v_axis->setTitleBrush(Qt::black);
+			b_axis->setTitleBrush(Qt::black);
+			b_axis->setGridLineVisible(false);
+			v_axis->setGridLinePen(QPen(Qt::darkGray, 1, Qt::DotLine));
+			v_axis->setShadesVisible(false);
+			b_axis->setShadesVisible(false);
+		}
+
+		if(chart_type == 3) {
+			axis_x = b_axis;
+			axis_y = v_axis;
+		} else {
+			axis_x = v_axis;
+			axis_y = b_axis;
+		}
+		chart->addAxis(axis_x, Qt::AlignBottom);
+		chart->addAxis(axis_y, Qt::AlignLeft);
+
+		bar_series->attachAxis(v_axis);
+
+		connect(bar_series, SIGNAL(hovered(bool, int, QBarSet*)), this, SLOT(onSeriesHovered(bool, int, QBarSet*)));
+
+		show_legend = false;
+	}
+
+	chart->setTitle(QString("<div align=\"center\"><font size=\"+2\"><b>%1</b></font></div>").arg(title_string));
+	if(show_legend) {
+#if (QT_CHARTS_VERSION >= QT_CHARTS_VERSION_CHECK(5, 7, 0))
+		chart->legend()->setShowToolTips(true);
+#endif
+		chart->legend()->setAlignment(Qt::AlignRight);
+		chart->legend()->show();
+		foreach(QLegendMarker* marker, chart->legend()->markers()) {
+			QObject::connect(marker, SIGNAL(clicked()), this, SLOT(legendClicked()));
+		}
+	} else {
+		chart->legend()->hide();
+	}
+#else
+	QGraphicsScene *oldscene = scene;
+	scene = new QGraphicsScene(this);
+	scene->setBackgroundBrush(Qt::white);
+	QFont legend_font = font();
+	QFontMetrics fm(legend_font);
+	int fh = fm.height();
+	int margin = 15 + fh;
+
+	QVector<QGraphicsItem*> legend_texts;
+
+	account = NULL;
+	int index = 0;
+	int text_width = 0;
+	while((index < account_order.count()) || (current_account && index < desc_order.size())) {
+		QString legend_string;
+		double legend_value = 0.0;
+		if(account_order.isEmpty()) {
+			if(desc_order[index].isEmpty()) {
+				if(category_type == 1) legend_string = (type == ACCOUNT_TYPE_INCOMES ? tr("No payer") : tr("No payee"));
+				else if(category_type == 2) legend_string = tr("No tag");
+				else legend_string = tr("No description", "Referring to the transaction description property (transaction title/generic article name)");
+			} else {
+				legend_string = desc_map[desc_order[index]];
+			}
+			legend_value = desc_values[desc_order[index]];
+		} else {
+			account = account_order.at(index);
+			if(!account) {
+				if(type == ACCOUNT_TYPE_ASSETS) legend_string = tr("Other accounts");
+				else legend_string = tr("Other categories");
+			} else if(current_account) legend_string = account->name();
+			else legend_string = account->nameWithParent();
+			legend_value = values[account];
+		}
+		int deci = 0;
+		if(valueButton->isChecked()) {
+			if(legend_value < 100.0) deci = currency->fractionalDigits();
+		} else {
+			legend_value = (legend_value * 100) / value;
+			if(legend_value < 10.0 && legend_value > -10.0) {
+				legend_value = round(legend_value * 10.0) / 10.0;
+				deci = 1;
+			}
+		}
+		QGraphicsSimpleTextItem *legend_text = new QGraphicsSimpleTextItem(QString("%1 (%2)").arg(legend_string).arg(valueButton->isChecked() ? currency->formatValue(legend_value, deci) : budget->formatValue(legend_value, deci) + "%"));
+		legend_text->setFont(legend_font);
+		legend_text->setBrush(Qt::black);
+		if(legend_text->boundingRect().width() > text_width) text_width = legend_text->boundingRect().width();
+		legend_texts << legend_text;
+		index++;
+	}
+
+	QGraphicsTextItem *title_text = new QGraphicsTextItem();
+	title_text->setHtml(QString("<div align=\"center\"><font size=\"+2\"><b>%1</b></font></div>").arg(title_string));
+	title_text->setDefaultTextColor(Qt::black);
+	title_text->setFont(legend_font);
+	title_text->setPos(view->height() / 2 - title_text->boundingRect().width() / 2, margin);
+	scene->addItem(title_text);
+
+	int diameter = view->height() - margin * 3 - title_text->boundingRect().height();
+	if(diameter + margin * 2 + fh * 1.3 + text_width + margin > view->width()) diameter = view->width() - (margin * 2 + fh * 1.3 + text_width + margin);
+	int legend_x = diameter + margin * 2;
+	int chart_y = margin * 2 + title_text->boundingRect().height();
+	int legend_y = chart_y;
+
+	index = 0;
+	while((index < account_order.count()) || (current_account && index < desc_order.size())) {
+		legend_texts[index]->setPos(legend_x + fh * 1.3, legend_y + (fh * 1.5) * index);
+		scene->addItem(legend_texts[index]);
+		index++;
+	}
+
+
+	account = NULL;
+	double current_value = 0.0, current_value_1 = 0.0;
+	int prev_end = 90 * 16;
+	index = account_order.size() - 1;
+	if(index < 0) index = desc_order.size() - 1;
+
+	while(index >= 0) {
+		if(account_order.isEmpty()) current_value_1 = desc_values[desc_order[index]];
+		else current_value_1 = values[account_order[index]];
+		current_value += current_value_1;
+		int next_end = (int) lround((current_value * 360 * 16) / value) + 90 * 16;
+		if(next_end > 360 * 16 && next_end - 360 * 16 > prev_end) next_end -= 360 * 16;
+		int length = (next_end - prev_end);
+		QGraphicsEllipseItem *ellipse = new QGraphicsEllipseItem(-diameter/ 2.0, -diameter/ 2.0, diameter, diameter);
+		ellipse->setStartAngle(prev_end);
+		ellipse->setSpanAngle(length);
+		prev_end = next_end;
+		if(prev_end > 360 * 16) prev_end -= 360 * 16;
+		ellipse->setPen(QPen(Qt::white, 1));
+		ellipse->setBrush(getPieBrush(index, account_order.size() > 0 ? account_order.size() : desc_order.size()));
+		ellipse->setPos(diameter / 2 + margin, diameter / 2 + chart_y);
+		scene->addItem(ellipse);
+		QGraphicsRectItem *legend_box = new QGraphicsRectItem(legend_x, legend_y + (fh * 1.5) * index, fh, fh);
+		legend_box->setPen(QPen(Qt::black));
+		legend_box->setBrush(getPieBrush(index, account_order.size() > 0 ? account_order.size() : desc_order.size()));
+		scene->addItem(legend_box);
+		index--;
+	}
+
+	QRectF rect = scene->sceneRect();
+	rect.setX(0);
+	rect.setY(0);
+	rect.setRight(rect.right() + 20);
+	rect.setBottom(rect.bottom() + 20);
+	scene->setSceneRect(rect);
+	scene->update();
+	view->setScene(scene);
+	view->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+	if(oldscene) {
+		delete oldscene;
+	}
+#endif
 }
 
-void CategoriesComparisonReport::updateTransactions() {
-	if(b_extra && (current_account || !current_tag.isEmpty())) {
-		payeeCombo->blockSignals(true);
-		descriptionCombo->blockSignals(true);
-		QMap<QString, QString> descriptions, payees;
-		bool b_income, b_expense;
-		for(TransactionList<Transaction*>::const_iterator it = budget->transactions.constEnd(); it != budget->transactions.constBegin();) {
-			--it;
-			Transaction *trans = *it;
-			if((!current_account && trans->hasTag(current_tag, true) && ((trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) || (current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account))) {
-				if(!descriptions.contains(trans->description().toLower())) descriptions[trans->description().toLower()] = trans->description();
-				if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-					b_expense = true;
-					if(!payees.contains(((Expense*) trans)->payee().toLower())) payees[((Expense*) trans)->payee().toLower()] = ((Expense*) trans)->payee();
-				} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-					b_income = true;
-					if(!payees.contains(((Income*) trans)->payer().toLower())) payees[((Income*) trans)->payer().toLower()] = ((Income*) trans)->payer();
-				}
-			}
-		}
-		int split_i = 0;
-		for(ScheduledTransactionList<ScheduledTransaction*>::const_iterator it = budget->scheduledTransactions.constBegin(); it != budget->scheduledTransactions.constEnd();) {
-			ScheduledTransaction *strans = *it;
-			while(split_i == 0 && strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT && ((SplitTransaction*) strans->transaction())->count() == 0) {
-				++it;
-				if(it == budget->scheduledTransactions.constEnd()) break;
-				strans = *it;
-			}
-			Transaction *trans;
-			if(strans->transaction()->generaltype() == GENERAL_TRANSACTION_TYPE_SPLIT) {
-				trans = ((SplitTransaction*) strans->transaction())->at(split_i);
-				split_i++;
-			} else {
-				trans = (Transaction*) strans->transaction();
-			}
-			if((!current_account && trans->hasTag(current_tag, true) && ((trans->type() == TRANSACTION_TYPE_EXPENSE || trans->type() == TRANSACTION_TYPE_INCOME))) || (current_account && (trans->fromAccount() == current_account || trans->toAccount() == current_account))) {
-				if(!descriptions.contains(trans->description().toLower())) descriptions[trans->description().toLower()] = trans->description();
-				if(trans->type() == TRANSACTION_TYPE_EXPENSE) {
-					b_expense = true;
-					if(!payees.contains(((Expense*) trans)->payee().toLower())) payees[((Expense*) trans)->payee().toLower()] = ((Expense*) trans)->payee();
-				} else if(trans->type() == TRANSACTION_TYPE_INCOME) {
-					b_income = true;
-					if(!payees.contains(((Income*) trans)->payer().toLower())) payees[((Income*) trans)->payer().toLower()] = ((Income*) trans)->payer();
-				}
-			}
-			if(strans->transaction()->generaltype() != GENERAL_TRANSACTION_TYPE_SPLIT || split_i >= ((SplitTransaction*) strans->transaction())->count()) {
-				++it;
-				split_i = 0;
-			}
-		}
-		if((!current_account && b_expense && !b_income) || (current_account && current_account->type() == ACCOUNT_TYPE_EXPENSES)) payeeCombo->setItemType(2);
-		else if(current_account || (!b_expense && b_income)) payeeCombo->setItemType(3);
-		else payeeCombo->setItemType(4);
-		QStringList dlist;
-		QMap<QString, QString>::iterator it_e = descriptions.end();
-		for(QMap<QString, QString>::iterator it = descriptions.begin(); it != it_e; ++it) {
-			dlist << it.value();
-		}
-		descriptionCombo->updateItems(dlist);
-		QStringList plist;
-		QMap<QString, QString>::iterator it2_e = payees.end();
-		for(QMap<QString, QString>::iterator it2 = payees.begin(); it2 != it2_e; ++it2) {
-			plist << it2.value();
-		}
-		payeeCombo->updateItems(plist);
-		payeeCombo->blockSignals(false);
-		descriptionCombo->blockSignals(false);
+#ifndef QT_CHARTS_LIB
+void CategoriesComparisonChart::resizeEvent(QResizeEvent *e) {
+	QWidget::resizeEvent(e);
+	if(scene) {
+		view->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
 	}
+}
+#endif
+
+void CategoriesComparisonChart::updateTransactions() {
 	updateDisplay();
 }
-void CategoriesComparisonReport::updateTags() {
-	updateAccounts();
-}
-void CategoriesComparisonReport::updateAccounts() {
-	int curindex = 0;
-	sourceCombo->blockSignals(true);
-	accountCombo->blockSignals(true);
-	sourceCombo->clear();
-	sourceCombo->addItem(tr("All Categories, excluding subcategories"));
-	sourceCombo->addItem(tr("All Categories, including subcategories"));
-	sourceCombo->addItem(tr("All Tags"));
-	if(b_extra) {
-		sourceCombo->addItem(tr("All Payees and Payers"));
-		first_source_account_index = 4;
-	} else {
-		first_source_account_index = 3;
+void CategoriesComparisonChart::updateAccounts() {
+	int curindex = sourceCombo->currentIndex();
+	if(curindex > 2) {
+		curindex = 0;
 	}
+	sourceCombo->blockSignals(true);
+	sourceCombo->clear();
+	sourceCombo->addItem(tr("All Expenses, without subcategories"));
+	sourceCombo->addItem(tr("All Expenses, with subcategories"));
+	sourceCombo->addItem(tr("All Incomes, without subcategories"));
+	sourceCombo->addItem(tr("All Incomes, with subcategories"));
+	sourceCombo->addItem(tr("All Accounts"));
+	int i = 3;
 	for(AccountList<ExpensesAccount*>::const_iterator it = budget->expensesAccounts.constBegin(); it != budget->expensesAccounts.constEnd(); ++it) {
 		Account *account = *it;
 		sourceCombo->addItem(tr("Expenses: %1").arg(account->nameWithParent()));
-		if(account == current_account) curindex = sourceCombo->count() - 1;
+		if(account == current_account) curindex = i;
+		i++;
 	}
 	for(AccountList<IncomesAccount*>::const_iterator it = budget->incomesAccounts.constBegin(); it != budget->incomesAccounts.constEnd(); ++it) {
 		Account *account = *it;
 		sourceCombo->addItem(tr("Incomes: %1").arg(account->nameWithParent()));
-		if(account == current_account) curindex = sourceCombo->count() - 1;
-	}
-	for(int i2 = 0; i2 < budget->tags.count(); i2++) {
-		sourceCombo->addItem(tr("Tag: %1").arg(budget->tags[i2]));
-		if(!current_account && current_tag == budget->tags[i2]) curindex = sourceCombo->count() - 1;
+		if(account == current_account) curindex = i;
+		i++;
 	}
 	if(curindex < sourceCombo->count()) sourceCombo->setCurrentIndex(curindex);
-	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
 	sourceCombo->blockSignals(false);
+	accountCombo->blockSignals(true);
+	accountCombo->updateAccounts(ACCOUNT_TYPE_ASSETS);
 	accountCombo->blockSignals(false);
-	if(curindex == 0 && b_extra) {
-		sourceChanged(curindex);
+	updateDisplay();
+}
+
+void CategoriesComparisonChart::valueTypeToggled(int i, bool b) {
+	if(!b) return;
+	QSettings settings;
+	settings.beginGroup("CategoriesComparisonChart");
+	settings.setValue("valueType", i);
+	settings.endGroup();
+	updateDisplay();
+}
+#ifdef QT_CHARTS_LIB
+void CategoriesComparisonChart::themeChanged(int index) {
+	int theme = themeCombo->itemData(index).toInt();
+	chart->setTheme(theme >= 0 ? (QChart::ChartTheme) theme : QChart::ChartThemeBlueNcs);
+	QSettings settings;
+	settings.beginGroup("CategoriesComparisonChart");
+	settings.setValue("theme", theme);
+	settings.endGroup();
+	updateDisplay();
+}
+void CategoriesComparisonChart::typeChanged(int type) {
+	percentButton->setEnabled(type == 0);
+	valueButton->setEnabled(type == 0);
+	deleteButton->setEnabled(type == 0);
+	updateDisplay();
+}
+void CategoriesComparisonChart::sliceHovered(QPieSlice *slice, bool state) {
+	if(!slice || slice->isExploded() || slice->percentage() >= 0.08) return;
+	slice->setLabelVisible(state);
+}
+void CategoriesComparisonChart::deleteToggled(bool b) {
+	if(b) {
+		chart->setCursor(Qt::CrossCursor);
+		chart->legend()->setCursor(Qt::CrossCursor);
 	} else {
-		updateDisplay();
+		chart->unsetCursor();
+		chart->legend()->unsetCursor();
 	}
 }
+void CategoriesComparisonChart::sliceClicked(QPieSlice *slice) {
+	if(!slice) return;
+	if(deleteButton->isChecked()) {
+		slice->series()->remove(slice);
+	} else if(slice->isExploded()) {
+		slice->setLabelVisible(slice->percentage() >= 0.08);
+		slice->setExploded(false);
+	} else {
+		slice->setLabelVisible(true);
+		slice->setExploded(true);
+	}
+}
+void CategoriesComparisonChart::legendClicked() {
+	if(typeCombo->currentIndex() == 0) {
+		QPieLegendMarker* marker = qobject_cast<QPieLegendMarker*>(sender());
+		sliceClicked(marker->slice());
+	} else {
+		QBarLegendMarker* marker = qobject_cast<QBarLegendMarker*>(sender());
+		if(marker->series()->count() == 1) updateDisplay();
+		else marker->series()->remove(marker->barset());
+	}
+}
+
+class PointLabel2 : public QGraphicsItem {
+
+	public:
+
+		PointLabel2(QChart *c, QAbstractAxis *axis_x) : QGraphicsItem(c), chart(c), axis(axis_x) {}
+
+		void setAxis(QAbstractAxis *axis_x) {axis = axis_x;}
+
+		void setText(const QString &text) {
+			m_text = text;
+			QFontMetrics metrics(chart->font());
+			m_textRect = metrics.boundingRect(QRect(0, 0, 150, 150), Qt::AlignLeft, m_text);
+			m_textRect.translate(5, 5);
+			prepareGeometryChange();
+			m_rect = m_textRect.adjusted(-5, -5, 5, 5);
+		}
+		void setAnchor(QPointF point) {
+			m_anchor = point;
+		}
+
+		QRectF boundingRect() const {
+			QPointF anchor = mapFromParent(m_anchor);
+			QRectF rect;
+			rect.setLeft(qMin(m_rect.left(), anchor.x()));
+			rect.setRight(qMax(m_rect.right(), anchor.x()));
+			rect.setTop(qMin(m_rect.top(), anchor.y()));
+			rect.setBottom(qMax(m_rect.bottom(), anchor.y()));
+			return rect;
+		}
+		void paint(QPainter *painter, const QStyleOptionGraphicsItem*, QWidget*){
+			QPainterPath path;
+			path.addRoundedRect(m_rect, 5, 5);
+
+			QPointF anchor = mapFromParent(m_anchor);
+			if (!m_rect.contains(anchor)) {
+				QPointF point1, point2;
+
+				// establish the position of the anchor point in relation to m_rect
+				bool above = anchor.y() <= m_rect.top();
+				bool aboveCenter = anchor.y() > m_rect.top() && anchor.y() <= m_rect.center().y();
+				bool belowCenter = anchor.y() > m_rect.center().y() && anchor.y() <= m_rect.bottom();
+				bool below = anchor.y() > m_rect.bottom();
+
+				bool onLeft = anchor.x() <= m_rect.left();
+				bool leftOfCenter = anchor.x() > m_rect.left() && anchor.x() <= m_rect.center().x();
+				bool rightOfCenter = anchor.x() > m_rect.center().x() && anchor.x() <= m_rect.right();
+				bool onRight = anchor.x() > m_rect.right();
+
+				// get the nearest m_rect corner.
+				qreal x = (onRight + rightOfCenter) * m_rect.width();
+				qreal y = (below + belowCenter) * m_rect.height();
+				bool cornerCase = (above && onLeft) || (above && onRight) || (below && onLeft) || (below && onRight);
+				bool vertical = qAbs(anchor.x() - x) > qAbs(anchor.y() - y);
+
+				qreal x1 = x + leftOfCenter * 10 - rightOfCenter * 20 + cornerCase * !vertical * (onLeft * 10 - onRight * 20);
+				qreal y1 = y + aboveCenter * 10 - belowCenter * 20 + cornerCase * vertical * (above * 10 - below * 20);;
+				point1.setX(x1);
+				point1.setY(y1);
+
+				qreal x2 = x + leftOfCenter * 20 - rightOfCenter * 10 + cornerCase * !vertical * (onLeft * 20 - onRight * 10);;
+				qreal y2 = y + aboveCenter * 20 - belowCenter * 10 + cornerCase * vertical * (above * 20 - below * 10);;
+				point2.setX(x2);
+				point2.setY(y2);
+
+				path.moveTo(point1);
+				path.lineTo(mapFromParent(m_anchor));
+				path.lineTo(point2);
+				path = path.simplified();
+			}
+			painter->setBrush(chart->backgroundBrush());
+			QPen pen = axis->linePen();
+			pen.setWidth(1);
+			painter->setPen(pen);
+			painter->drawPath(path);
+			painter->setPen(QPen(axis->labelsBrush().color()));
+			painter->setBrush(axis->labelsBrush());
+			painter->drawText(m_textRect, m_text);
+		}
+
+	private:
+
+		QString m_text;
+		QRectF m_textRect;
+		QRectF m_rect;
+		QPointF m_anchor;
+		QChart *chart;
+		QAbstractAxis *axis;
+
+};
+
+void CategoriesComparisonChart::onSeriesHovered(bool state, int index, QBarSet *set) {
+	if(state) {
+		QAbstractBarSeries *series = qobject_cast<QAbstractBarSeries*>(sender());
+		PointLabel2 *item;
+		if(!point_label) {
+			item = new PointLabel2(chart, axis_x);
+			point_label = item;
+		} else {
+			item = (PointLabel2*) point_label;
+			item->setAxis(axis_x);
+		}
+		QList<QBarSet*> barsets = series->barSets();
+		int set_index = barsets.indexOf(set);
+		QPointF pos;
+		qreal bar_width = 0.0;
+		pos = chart->mapToPosition(QPointF(set->at(index), index), series);
+		QPointF pos_next = chart->mapToPosition(QPointF(set->at(index), index + 1), series);
+		bar_width = (pos_next.y() - pos.y()) * series->barWidth();
+		qreal pos_y = pos.y() - (bar_width / 2);
+		pos_y += (set_index + 0.5) * (bar_width / barsets.count());
+		pos.setY(pos_y);
+		Currency *currency = budget->defaultCurrency();
+		if(accountCombo->isEnabled() && accountCombo->selectedAccounts().count() == 1) currency = ((AssetsAccount*) accountCombo->selectedAccounts()[0])->currency();
+		item->setText(tr("%1\nValue: %2").arg(((QBarCategoryAxis*) axis_y)->at(index)).arg(currency->formatValue(set->at(index))));
+		item->setAnchor(pos);
+		item->setPos(pos + QPoint(10, -50));
+		item->setZValue(11);
+		if(pos.x() + item->boundingRect().width() + 10 > chart->size().width()) {
+			item->setPos(pos + QPoint(-10 - item->boundingRect().width(), -50));
+		}
+		item->show();
+	} else if(point_label) {
+		point_label->hide();
+	}
+}
+
+#endif
