@@ -1926,4 +1926,3 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
-```[cite: 2]
