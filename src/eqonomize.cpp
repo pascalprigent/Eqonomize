@@ -2572,7 +2572,7 @@ Eqonomize::Eqonomize() : QMainWindow() {
 
 	b_extra = settings.value("useExtraProperties", true).toBool();
 	budget->show_default_currency = settings.value("showDefaultCurrency", true).toBool();
-	int initial_period = settings.value("initialPeriod", int(0)).toInt();
+	int initial_period = settings.value("initialPeriod", int(1)).toInt();
 	if(initial_period < 0 || initial_period > 4) initial_period = 0;
 
 	right_align_values = settings.value("GeneralOptions/rightAlignValues", true).toBool();
