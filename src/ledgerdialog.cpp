@@ -287,7 +287,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Description", "Transaction description property (transaction title/generic article name)");
 	headers << tr("Account/Category");
 	headers << tr("Payee/Payer");
-	headers << tr("Tags");
+	headers << tr("Emoji");
 	headers << tr("Comments");
 	headers << tr("Expense");
 	headers << tr("Deposit", "Money put into account");
