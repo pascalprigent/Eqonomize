@@ -67,6 +67,8 @@
 #include "transactioneditwidget.h"
 #include "eqonomizevalueedit.h"
 #include "editaccountdialogs.h"
+#include <QFont>
+#include <QApplication>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -108,6 +110,10 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(5, s5);
 	setText(6, s6);
 	setText(7, s7);
+    // Augmenter la taille de police uniquement pour la colonne Étiquettes
+    QFont tagFont = QApplication::font();
+    tagFont.setPointSize(12);
+    setFont(6, tagFont);
 	setText(9, s8);
 	setText(10, s9);
 	setText(11, s10);
