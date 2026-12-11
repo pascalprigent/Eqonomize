@@ -8223,7 +8223,11 @@ void Eqonomize::setupActions() {
 	NEW_RADIO_ACTION(AIPCurrentWholeYear, tr("Current Whole Year"), ActionSelectInitialPeriod);
 	NEW_RADIO_ACTION(AIPRememberLastDates, tr("Remember Last Dates"), ActionSelectInitialPeriod);
 	periodMenu->addActions(ActionSelectInitialPeriod->actions());
-
+    connect(AIPCurrentYear, &QAction::triggered, this, [this]() {
+    QSettings settings;
+    settings.setValue("GeneralOptions/initialPeriod", 1);
+    settings.sync();
+    });
 	settingsMenu->addSeparator();
 
 	QMenu *backupMenu = settingsMenu->addMenu(LOAD_ICON("document-save"), tr("Backup Frequency"));
