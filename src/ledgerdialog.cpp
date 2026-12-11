@@ -42,7 +42,6 @@
 #include <QLineEdit>
 #include <QUrl>
 #include <QFileDialog>
-#include <QFrame>
 #include <QSaveFile>
 #include <QTemporaryFile>
 #include <QMimeDatabase>
@@ -257,32 +256,11 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	topbox->addStretch(1);
 
 	reconcileWidget = new QFrame(this);
-	QGridLayout *reconcileLayout = new QGridLayout;
-	reconcileStartEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
-	reconcileStartEdit->hide();
-	reconcileOpeningEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileOpeningEdit->hide();
-	reconcileBOpeningLabel = new QLabel(this);
-	reconcileBOpeningLabel->hide();
-	reconcileROpeningLabel = new QLabel(this);
-	reconcileROpeningLabel->hide();
-	reconcileChangeEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileChangeEdit->hide();
-
-	// Conservés hors layout pour ne pas casser les calculs existants
-	reconcileEndEdit = new EqonomizeDateEdit(QDate::currentDate(), this);
-	reconcileEndEdit->hide();
-	reconcileClosingEdit = new EqonomizeValueEdit(0.0, true, true, this, budget);
-	reconcileClosingEdit->hide();
-
-        // Affichage de Rapproché sans encadrement
-         reconcileRClosingLabel = new QLabel(this);
-         reconcileLayout->addWidget(reconcileRClosingLabel, 0, 0);
-
-	reconcileLayout->addWidget(reconcileRClosingLabel, 0, 0);
-	reconcileLayout->setColumnStretch(0, 1);
-	reconcileLayout->setHorizontalSpacing(12);
-	reconcileWidget->setLayout(reconcileLayout);
+	QHBoxLayout *reconcileLayout = new QHBoxLayout(reconcileWidget);
+	reconcileLayout->setContentsMargins(0, 4, 0, 4);
+	reconcileRClosingLabel = new QLabel(this);
+	reconcileLayout->addWidget(reconcileRClosingLabel);
+	reconcileLayout->addStretch(1);
 	box1->addWidget(reconcileWidget);
 
 	QHBoxLayout *box2 = new QHBoxLayout();
@@ -390,11 +368,6 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	connect(mainWin, SIGNAL(accountsModified()), this, SLOT(updateAccounts()));
 	connect(reconcileButton, SIGNAL(toggled(bool)), this, SLOT(toggleReconciliation(bool)));
 	connect(markReconciledButton, SIGNAL(clicked()), this, SLOT(markAsReconciled()));
-	connect(reconcileStartEdit, SIGNAL(dateChanged(const QDate&)), this, SLOT(reconcileStartDateChanged(const QDate&)));
-	connect(reconcileEndEdit, SIGNAL(dateChanged(const QDate&)), this, SLOT(reconcileEndDateChanged(const QDate&)));
-	connect(reconcileOpeningEdit, SIGNAL(valueChanged(double)), this, SLOT(reconcileOpeningChanged(double)));
-	connect(reconcileClosingEdit, SIGNAL(valueChanged(double)), this, SLOT(reconcileClosingChanged(double)));
-	connect(reconcileChangeEdit, SIGNAL(valueChanged(double)), this, SLOT(reconcileChangeChanged(double)));
 	transactionsView->header()->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(transactionsView->header(), SIGNAL(customContextMenuRequested(const QPoint&)), this, SLOT(popupHeaderMenu(const QPoint&)));
 	transactionsView->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -466,88 +439,32 @@ void LedgerDialog::showInOtherAccount() {
 		}
 	}
 }
-void LedgerDialog::updateReconciliationStats(bool b_toggled, bool scroll_to, bool update_markers) {
+void LedgerDialog::updateReconciliationStats(bool, bool, bool update_markers) {
 	if(!account) return;
-	QDate d_start = reconcileStartEdit->date();
-	QDate d_end = reconcileEndEdit->date();
-	if(!d_start.isValid() || !d_end.isValid()) return;
-	double d_rec_ch = 0.0;
-	d_book_op = account->initialBalance();
-	d_book_cl = account->initialBalance();
-	d_rec_op = account->initialBalance();
-	bool b_started = false, b_finished = false;;
-	LedgerListViewItem *i_first = NULL, *i_last = NULL;
-	transactionsView->model()->blockSignals(true);
+	d_rec_cl = account->initialBalance();
+	if(update_markers) transactionsView->model()->blockSignals(true);
 	QTreeWidgetItemIterator it(transactionsView, QTreeWidgetItemIterator::All);
 	while(*it) {
 		LedgerListViewItem *i = (LedgerListViewItem*) *it;
 		Transactions *trans = i->transaction();
 		if(i->splitTransaction()) trans = i->splitTransaction();
-		if(!trans) {
-			i->updateMark(0);
-			break;
+		if(trans && !i->b_other_account && trans->isReconciled(account)) {
+			d_rec_cl += trans->accountChange(account);
 		}
-		if(!b_finished && trans->date() < d_start) {
-			d_book_op = i->d_balance;
-			b_finished = true;
-		}
-		if(!b_finished && trans->date() <= d_end) {
-			if(!b_started) {
-				b_started = true;
-				d_book_cl = i->d_balance;
-				i_first = i;
-			}
-			i_last = i;
-			if(update_markers) i->updateMark(1);
-		}
-		if(b_started && trans->isReconciled(account)) {
-			if(b_finished) d_rec_op += trans->accountChange(account);
-			else d_rec_ch += trans->accountChange(account);
-
-		}
-		if(update_markers && (b_finished || !b_started)) i->updateMark(b_finished ? 2 : 0);
+		if(update_markers) i->updateMark(trans ? 1 : 2);
 		++it;
 	}
-	transactionsView->model()->blockSignals(false);
-	transactionsView->dataChanged(QModelIndex(), QModelIndex());
-	if(scroll_to && i_first && i_last) {
-		transactionsView->scrollToItem(i_first);
-		transactionsView->scrollToItem(i_last);
+	if(update_markers) {
+		transactionsView->model()->blockSignals(false);
+		transactionsView->dataChanged(QModelIndex(), QModelIndex());
 	}
-	if(b_toggled || re1 == 0) {
-		reconcileOpeningEdit->blockSignals(true);
-		reconcileClosingEdit->blockSignals(true);
-		reconcileChangeEdit->blockSignals(true);
-		if(re1 == 0 || reconcileOpeningEdit->value() == 0.0) reconcileOpeningEdit->setValue(d_book_op);
-		if(re1 == 0 || reconcileClosingEdit->value() == 0.0) reconcileClosingEdit->setValue(d_book_cl);
-		reconcileChangeEdit->setValue(d_book_cl - d_book_op);
-		reconcileOpeningEdit->blockSignals(false);
-		reconcileClosingEdit->blockSignals(false);
-		reconcileChangeEdit->blockSignals(false);
-	}
-	d_rec_cl = d_rec_op + d_rec_ch;
 	updateReconciliationStatLabels();
-}
-QString format_diff_value(double d_value, Currency *currency) {
-	QString str = "<font color=";
-	if(is_zero(d_value)) str += labelTransferColor.name();
-	else if(d_value < 0) str += labelExpenseColor.name();
-	else str += labelIncomeColor.name();
-	str += ">";
-	str += currency->formatValue(d_value, -1, true, true);
-	str += "</font>";
-	return str;
 }
 QString format_value(double d_value, Currency *currency) {
 	return QString("<b>") + currency->formatValue(d_value) + "</b>";
 }
 void LedgerDialog::updateReconciliationStatLabels() {
-	if(!labelExpenseColor.isValid()) labelExpenseColor = createExpenseColor(reconcileRClosingLabel);
-	if(!labelIncomeColor.isValid()) labelIncomeColor = createIncomeColor(reconcileRClosingLabel);
-	if(!labelTransferColor.isValid()) labelTransferColor = createTransferColor(reconcileRClosingLabel);
-	reconcileROpeningLabel->setText(tr("Reconciled: %1 (%2)", "Accounting context").arg(format_value(d_rec_op, account->currency())).arg(format_diff_value(d_rec_op - reconcileOpeningEdit->value(), account->currency())));
-	reconcileRClosingLabel->setText(tr("Rapproché: %1 (%2)", "Accounting context").arg(format_value(d_rec_cl, account->currency())).arg(format_diff_value(d_rec_cl - reconcileClosingEdit->value(), account->currency())));
-	reconcileBOpeningLabel->setText(tr("Book value: %1 (%2)", "Accounting context").arg(format_value(d_book_op, account->currency())).arg(format_diff_value(d_book_op - reconcileOpeningEdit->value(), account->currency())));
+	reconcileRClosingLabel->setText(tr("Reconciled balance: %1", "Accounting context").arg(format_value(d_rec_cl, account->currency())));
 }
 void LedgerDialog::popupListMenu(const QPoint &p) {
 	QTreeWidgetItem *qwi = transactionsView->itemAt(p);
@@ -596,8 +513,7 @@ void LedgerDialog::toggleReconciliation(bool b) {
 	reconcileWidget->setVisible(b);
 	markReconciledButton->setVisible(b);
 	if(b) {
-		updateReconciliationStats(true, true, true);
-		reconcileStartEdit->setFocus();
+		updateReconciliationStats(true, false, true);
 	} else {
 		transactionsView->model()->blockSignals(true);
 		QTreeWidgetItemIterator it(transactionsView, QTreeWidgetItemIterator::All);
@@ -609,69 +525,6 @@ void LedgerDialog::toggleReconciliation(bool b) {
 		transactionsView->model()->blockSignals(false);
 		transactionsView->dataChanged(QModelIndex(), QModelIndex());
 	}
-}
-void LedgerDialog::reconcileStartDateChanged(const QDate &date) {
-	if(!date.isValid()) {
-		QMessageBox::critical(this, tr("Error"), tr("Invalid date."));
-		return;
-	}
-	if(date > reconcileEndEdit->date()) {
-		reconcileEndEdit->blockSignals(true);
-		reconcileStartEdit->blockSignals(true);
-		reconcileEndEdit->setDate(date);
-		QMessageBox::critical(this, tr("Error"), tr("Opening date is after closing date."));
-		reconcileStartEdit->blockSignals(false);
-		reconcileEndEdit->blockSignals(false);
-	}
-	updateReconciliationStats(false, true, true);
-}
-void LedgerDialog::reconcileEndDateChanged(const QDate &date) {
-	if(!date.isValid()) {
-		QMessageBox::critical(this, tr("Error"), tr("Invalid date."));
-		return;
-	}
-	if(date < reconcileStartEdit->date()) {
-		reconcileEndEdit->blockSignals(true);
-		reconcileStartEdit->blockSignals(true);
-		reconcileStartEdit->setDate(date);
-		QMessageBox::critical(this, tr("Error"), tr("Closing date is before opening date."));
-		reconcileStartEdit->blockSignals(false);
-		reconcileEndEdit->blockSignals(false);
-	}
-	updateReconciliationStats(false, true, true);
-}
-void LedgerDialog::reconcileOpeningChanged(double) {
-	re2 = re1;
-	re1 = 1;
-	reconcileClosingEdit->blockSignals(true);
-	reconcileChangeEdit->blockSignals(true);
-	if(re2 == 3) reconcileClosingEdit->setValue(reconcileOpeningEdit->value() + reconcileChangeEdit->value());
-	else reconcileChangeEdit->setValue(reconcileClosingEdit->value() - reconcileOpeningEdit->value());
-	reconcileClosingEdit->blockSignals(false);
-	reconcileChangeEdit->blockSignals(false);
-	updateReconciliationStatLabels();
-}
-void LedgerDialog::reconcileClosingChanged(double) {
-	re2 = re1;
-	re1 = 2;
-	reconcileOpeningEdit->blockSignals(true);
-	reconcileChangeEdit->blockSignals(true);
-	if(re2 == 3) reconcileOpeningEdit->setValue(reconcileClosingEdit->value() - reconcileChangeEdit->value());
-	else reconcileChangeEdit->setValue(reconcileClosingEdit->value() - reconcileOpeningEdit->value());
-	reconcileOpeningEdit->blockSignals(false);
-	reconcileChangeEdit->blockSignals(false);
-	updateReconciliationStatLabels();
-}
-void LedgerDialog::reconcileChangeChanged(double) {
-	re2 = re1;
-	re1 = 3;
-	reconcileClosingEdit->blockSignals(true);
-	reconcileOpeningEdit->blockSignals(true);
-	if(re2 == 2) reconcileOpeningEdit->setValue(reconcileClosingEdit->value() - reconcileChangeEdit->value());
-	else reconcileClosingEdit->setValue(reconcileOpeningEdit->value() + reconcileChangeEdit->value());
-	reconcileClosingEdit->blockSignals(false);
-	reconcileOpeningEdit->blockSignals(false);
-	updateReconciliationStatLabels();
 }
 void LedgerDialog::onTransactionSpacePressed(QTreeWidgetItem *i) {
 	transactionActivated(i, -1);
@@ -691,16 +544,9 @@ void LedgerDialog::transactionActivated(QTreeWidgetItem *i, int c) {
 			trans->setReconciled(account, b);
 			trans->setModified();
 			if(trans->isReconciled(account) == b) {
-				if(trans->date() <= reconcileEndEdit->date()) {
-					if(b) {
-						if(trans->date() < reconcileStartEdit->date()) d_rec_op += trans->accountChange(account);
-						d_rec_cl += trans->accountChange(account);
-					} else {
-						if(trans->date() < reconcileStartEdit->date()) d_rec_op -= trans->accountChange(account);
-						d_rec_cl -= trans->accountChange(account);
-					}
-				}
-				li->setReconciled(b, trans->date() > reconcileEndEdit->date() ? 0 : (trans->date() >= reconcileStartEdit->date() ? 1 : 2));
+				if(b) d_rec_cl += trans->accountChange(account);
+				else d_rec_cl -= trans->accountChange(account);
+				li->setReconciled(b, 1);
 				updateReconciliationStatLabels();
 				mainWin->setModified(true);
 			}
@@ -720,11 +566,8 @@ void LedgerDialog::reconcileTransactions() {
 				trans->setReconciled(account, true);
 				trans->setModified();
 				if(trans->isReconciled(account)) {
-					if(trans->date() <= reconcileEndEdit->date()) {
-						if(trans->date() < reconcileStartEdit->date()) d_rec_op += trans->accountChange(account);
-						d_rec_cl += trans->accountChange(account);
-					}
-					i->setReconciled(true, trans->date() > reconcileEndEdit->date() ? 0 : (trans->date() >= reconcileStartEdit->date() ? 1 : 2));
+					d_rec_cl += trans->accountChange(account);
+					i->setReconciled(true, 1);
 					b = true;
 				}
 			}
@@ -739,9 +582,6 @@ void LedgerDialog::reconcileTransactions() {
 }
 void LedgerDialog::markAsReconciled() {
 	QTreeWidgetItemIterator it(transactionsView, QTreeWidgetItemIterator::All);
-	QDate d_end = reconcileEndEdit->date();
-	if(!d_end.isValid()) return;
-	bool b_started = false;
 	bool b = false;
 	transactionsView->model()->blockSignals(true);
 	while(*it) {
@@ -749,16 +589,12 @@ void LedgerDialog::markAsReconciled() {
 		if(i->b_reconciled == 0) {
 			Transactions *trans = i->transaction();
 			if(i->splitTransaction()) trans = i->splitTransaction();
-			if(trans && (b_started || trans->date() <= d_end)) {
-				b_started = true;
+			if(trans) {
 				trans->setReconciled(account, true);
 				trans->setModified();
 				if(trans->isReconciled(account)) {
-					if(trans->date() <= reconcileEndEdit->date()) {
-						if(trans->date() < reconcileStartEdit->date()) d_rec_op += trans->accountChange(account);
-						d_rec_cl += trans->accountChange(account);
-					}
-					i->setReconciled(true, trans->date() > reconcileEndEdit->date() ? 0 : (trans->date() >= reconcileStartEdit->date() ? 1 : 2));
+					d_rec_cl += trans->accountChange(account);
+					i->setReconciled(true, 1);
 					b = true;
 				}
 			}
@@ -883,9 +719,6 @@ void LedgerDialog::accountChanged() {
 	ActionNewDebtPayment->setVisible(b_loan);
 	transactionsView->verticalScrollBar()->setValue(0);
 	updateTransactions(true);
-	reconcileOpeningEdit->setCurrency(account->currency());
-	reconcileChangeEdit->setCurrency(account->currency());
-	reconcileClosingEdit->setCurrency(account->currency());
 }
 void LedgerDialog::accountActivated(int index) {
 	if(accountCombo->itemData(index).isValid()) account = (AssetsAccount*) accountCombo->itemData(index).value<void*>();
@@ -953,9 +786,7 @@ void LedgerDialog::saveView() {
 	if((fileDialog.selectedNameFilter() == csv_filter || db.mimeTypeForFile(url, QMimeDatabase::MatchExtension) == db.mimeTypeForName("text/csv")) && db.mimeTypeForFile(url, QMimeDatabase::MatchExtension) != db.mimeTypeForName("text/html")) filetype = 'c';
 	QSaveFile ofile(url);
 	ofile.setDirectWriteFallback(true);
-	ofile.open(QIODevice::WriteOnly);
-	if(!ofile.isOpen()) {
-		ofile.cancelWriting();
+	if(!ofile.open(QIODevice::WriteOnly)) {
 		QMessageBox::critical(this, tr("Error"), tr("Couldn't open file for writing."));
 		return;
 	}
@@ -1547,6 +1378,7 @@ void LedgerDialog::edit(QTreeWidgetItem *qwi, int c) {
 	}
 }
 void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
+	Q_UNUSED(update_reconciliation_date);
 	expenseColor = QColor();
 	incomeColor = QColor();
 	int scroll_h = transactionsView->horizontalScrollBar()->value();
@@ -1587,8 +1419,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 	Transactions *transs = trans;
 	if(!transs || (split && split->date() < trans->date())) transs = split;
 	QVector<SplitTransaction*> splits;
-	bool last_reconciled = true;
-	QDate rec_date, first_date;
+	QDate first_date;
 	LedgerListViewItem *selected_item = NULL;
 	while(transs) {
 		if(transs == split) {
@@ -1605,12 +1436,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 				i->setColors();
 				i->d_balance = balance;
 				i->setReconciled(split->isReconciled(account), b_reconciling ? 2 : -2);
-				if(split->isReconciled(account)) {
-					last_reconciled = true;
-				} else if(last_reconciled) {
-					rec_date = split->date();
-					last_reconciled = false;
-				}
 				quantity++;
 				if(split == selected_split) {
 					selected_item = i;
@@ -1632,12 +1457,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						i->setColors();
 						i->d_balance = balance;
 						i->setReconciled(ltrans->isReconciled(account), b_reconciling ? 2 : -2);
-						if(ltrans->isReconciled(account)) {
-							last_reconciled = true;
-						} else if(last_reconciled) {
-							rec_date = ltrans->date();
-							last_reconciled = false;
-						}
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
@@ -1662,12 +1481,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						i->d_balance = balance;
 						i->b_other_account = !to_balance;
 						i->setReconciled(to_balance ? ltrans->isReconciled(account) : -1, b_reconciling ? 2 : -2);
-						if(ltrans->isReconciled(account)) {
-							last_reconciled = true;
-						} else if(last_reconciled) {
-							rec_date = ltrans->date();
-							last_reconciled = false;
-						}
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
@@ -1691,12 +1504,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						i->d_balance = balance;
 						i->b_other_account = !to_balance;
 						i->setReconciled(to_balance ? ltrans->isReconciled(account) : -1, b_reconciling ? 2 : -2);
-						if(ltrans->isReconciled(account)) {
-							last_reconciled = true;
-						} else if(last_reconciled) {
-							rec_date = ltrans->date();
-							last_reconciled = false;
-						}
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
@@ -1718,12 +1525,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						i->setColors();
 						i->d_balance = balance;
 						i->setReconciled(split->isReconciled(account), b_reconciling ? 2 : -2);
-						if(split->isReconciled(account)) {
-							last_reconciled = true;
-						} else if(last_reconciled) {
-							rec_date = split->date();
-							last_reconciled = false;
-						}
 						quantity++;
 						if(split == selected_split) {
 							selected_item = i;
@@ -1761,12 +1562,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 				selected_item = i;
 			}
 			i->d_balance = balance;
-			if(trans->isReconciled(account)) {
-				last_reconciled = true;
-			} else if(last_reconciled) {
-				rec_date = trans->date();
-				last_reconciled = false;
-			}
 			if(previous_date.isValid() && trans->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(trans->date());
 			previous_balance = balance;
 			previous_date = trans->date();
@@ -1810,19 +1605,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 		stat_total_text = QString("<div align=\"right\"><b>%1</b> %4 &nbsp; <b>%2</b> %5 &nbsp; <b>%3</b> %6</div>").arg(tr("Current balance:", "Account balance")).arg(tr("Average balance:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(balance)).arg(account->currency()->formatValue(total_balance)).arg(budget->formatValue(quantity, 0));
 	}
 	statLabel->setText(stat_total_text);
-	if(!rec_date.isValid()) {
-		LedgerListViewItem *i = (LedgerListViewItem*) transactionsView->topLevelItem(0);
-		if(i) {
-			if(i->splitTransaction()) rec_date = i->splitTransaction()->date();
-			else if(i->transaction()) rec_date = i->transaction()->date();
-			if(rec_date < QDate::currentDate()) rec_date = rec_date.addDays(1);
-		}
-	}
-	if(update_reconciliation_date && rec_date.isValid()) {
-		reconcileStartEdit->blockSignals(true);
-		reconcileStartEdit->setDate(rec_date);
-		reconcileStartEdit->blockSignals(false);
-	}
 	labelExpenseColor = QColor();
 	labelIncomeColor = QColor();
 	labelTransferColor = QColor();
