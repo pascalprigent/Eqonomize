@@ -461,10 +461,15 @@ void LedgerDialog::updateReconciliationStats(bool, bool, bool update_markers) {
 	updateReconciliationStatLabels();
 }
 QString format_value(double d_value, Currency *currency) {
-	return QString("<b>") + currency->formatValue(d_value) + "</b>";
+	QString formatted = currency ? currency->formatValue(d_value) : QLocale().toString(d_value, 'f', 2);
+	formatted = formatted.trimmed();
+	if(!formatted.endsWith(QChar(0x20AC))) {
+		formatted += QStringLiteral(" ") + QChar(0x20AC);
+	}
+	return QStringLiteral("<b>") + formatted + QStringLiteral("</b>");
 }
 void LedgerDialog::updateReconciliationStatLabels() {
-	reconcileRClosingLabel->setText(tr("Reconciled balance: %1", "Accounting context").arg(format_value(d_rec_cl, account->currency())));
+	reconcileRClosingLabel->setText(QStringLiteral("Solde rapproché: %1").arg(format_value(d_rec_cl, account->currency())));
 }
 void LedgerDialog::popupListMenu(const QPoint &p) {
 	QTreeWidgetItem *qwi = transactionsView->itemAt(p);
