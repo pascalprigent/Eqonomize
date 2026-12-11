@@ -2572,8 +2572,7 @@ Eqonomize::Eqonomize() : QMainWindow() {
 
 	b_extra = settings.value("useExtraProperties", true).toBool();
 	budget->show_default_currency = settings.value("showDefaultCurrency", true).toBool();
-	int initial_period = settings.value("initialPeriod", int(1)).toInt();
-	if(initial_period < 0 || initial_period > 4) initial_period = 0;
+	int initial_period = 1; // Toujours ouvrir sur l’annee actuelle
 
 	right_align_values = settings.value("GeneralOptions/rightAlignValues", true).toBool();
 
@@ -8223,11 +8222,7 @@ void Eqonomize::setupActions() {
 	NEW_RADIO_ACTION(AIPCurrentWholeYear, tr("Current Whole Year"), ActionSelectInitialPeriod);
 	NEW_RADIO_ACTION(AIPRememberLastDates, tr("Remember Last Dates"), ActionSelectInitialPeriod);
 	periodMenu->addActions(ActionSelectInitialPeriod->actions());
-    connect(AIPCurrentYear, &QAction::triggered, this, [this]() {
-    QSettings settings;
-    settings.setValue("GeneralOptions/initialPeriod", 1);
-    settings.sync();
-    });
+
 	settingsMenu->addSeparator();
 
 	QMenu *backupMenu = settingsMenu->addMenu(LOAD_ICON("document-save"), tr("Backup Frequency"));
