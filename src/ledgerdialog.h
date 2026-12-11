@@ -36,8 +36,6 @@ class QLineEdit;
 class QAction;
 class QMenu;
 class QFrame;
-class QDateEdit;
-class EqonomizeValueEdit;
 
 class Eqonomize;
 class AssetsAccount;
@@ -64,9 +62,7 @@ class LedgerDialog : public QDialog {
 
 		QTreeWidget *transactionsView;
 		QPushButton *editButton, *removeButton, *joinButton, *splitUpButton, *reconcileButton, *markReconciledButton;
-		QDateEdit *reconcileStartEdit, *reconcileEndEdit;
-		EqonomizeValueEdit *reconcileOpeningEdit, *reconcileClosingEdit, *reconcileChangeEdit;
-		QLabel *reconcileBOpeningLabel, *reconcileBClosingLabel, *reconcileBChangeLabel, *reconcileROpeningLabel, *reconcileRClosingLabel, *reconcileRChangeLabel;
+		QLabel *reconcileRClosingLabel;
 		QFrame *reconcileWidget;
 		QPushButton *exportButton, *printButton, *editAccountButton;
 		QComboBox *accountCombo;
@@ -107,11 +103,6 @@ class LedgerDialog : public QDialog {
 		void toggleReconciliation(bool);
 		void reconcileTransactions();
 		void markAsReconciled();
-		void reconcileStartDateChanged(const QDate&);
-		void reconcileEndDateChanged(const QDate&);
-		void reconcileOpeningChanged(double);
-		void reconcileClosingChanged(double);
-		void reconcileChangeChanged(double);
 		void hideColumn(bool);
 		void remove();
 		void cloneTransaction();
