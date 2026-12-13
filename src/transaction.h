@@ -24,6 +24,7 @@
 #include <QDateTime>
 #include <QString>
 #include <QVector>
+#include <QList>
 #include <QCoreApplication>
 #include <QStringList>
 
