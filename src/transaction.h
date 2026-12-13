@@ -173,9 +173,9 @@ class Transaction : public Transactions {
 		QString s_description;
 		QString s_comment;
 
-		QString s_file;
-
-		double d_quantity;
+                QString s_file;
+                QString s_image;
+                double d_quantity;
 
 		SplitTransaction *o_split;
 
@@ -220,9 +220,11 @@ class Transaction : public Transactions {
 		void setDescription(QString new_description);
 		virtual const QString &comment() const;
 		void setComment(QString new_comment);
-		const QString &associatedFile() const;
-		void setAssociatedFile(QString new_attachment);
-		virtual Account *fromAccount() const;
+                const QString &associatedFile() const;
+                void setAssociatedFile(QString new_attachment);
+                const QString &imagePath() const;
+                void setImagePath(QString new_image);
+                virtual Account *fromAccount() const;
 		void setFromAccount(Account *new_from);
 		virtual Account *toAccount() const;
 		void setToAccount(Account *new_to);
@@ -745,6 +747,7 @@ class SplitTransaction : public Transactions {
 		QString s_description;
 		QString s_comment;
 		QString s_file;
+                QString s_image
 		QVector<Transaction*> splits;
 		qint64 i_time;
 		bool b_reconciled;
