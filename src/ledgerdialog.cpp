@@ -139,7 +139,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setTextAlignment(0, Qt::AlignCenter | Qt::AlignVCenter);
 	int baseHeight = parent ? std::max(parent->fontMetrics().height() + 4, 32) : 32;
 	QSize sh = sizeHint(0);
-	sh.setHeight(baseHeight + 10);
+	sh.setHeight(baseHeight + 20);
 	setSizeHint(0, sh);
 	if(parent) {
 		if(!expenseColor.isValid()) expenseColor = createExpenseColor(this, 8);
