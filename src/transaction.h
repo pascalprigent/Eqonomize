@@ -747,8 +747,8 @@ class SplitTransaction : public Transactions {
 		QDate d_date;
 		QString s_description;
 		QString s_comment;
-		QString s_file;
-                QString s_image
+		QString s_file;      
+        QString s_image;
 		QVector<Transaction*> splits;
 		qint64 i_time;
 		bool b_reconciled;
