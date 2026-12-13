@@ -137,10 +137,6 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setTextAlignment(10, Qt::AlignRight | Qt::AlignVCenter);
 	setTextAlignment(11, Qt::AlignRight | Qt::AlignVCenter);
 	setTextAlignment(0, Qt::AlignCenter | Qt::AlignVCenter);
-	int baseHeight = parent ? std::max(parent->fontMetrics().height() + 4, 32) : 32;
-	QSize sh = sizeHint(0);
-	sh.setHeight(baseHeight + 20);
-	setSizeHint(0, sh);
 	if(parent) {
 		if(!expenseColor.isValid()) expenseColor = createExpenseColor(this, 8);
 		setForeground(8, expenseColor);
@@ -293,6 +289,9 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	box2->addLayout(box3);
 	transactionsView = new EqonomizeTreeWidget(this);
 	transactionsView->setIconSize(QSize(48, 48));
+    transactionsView->setStyleSheet(
+    "QTreeWidget::item { padding-top: 15px; padding-bottom: 15px; }"
+     );
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
 	transactionsView->setColumnCount(12);
