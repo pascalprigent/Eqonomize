@@ -274,28 +274,25 @@ Transaction::Transaction(Budget *parent_budget, QXmlStreamReader *xml, bool *val
 	readElements(xml, valid);
 }
 Transaction::Transaction(Budget *parent_budget) : Transactions(parent_budget), d_value(0.0), o_from(NULL), o_to(NULL), d_quantity(1.0), o_split(NULL), i_time(QDateTime::currentMSecsSinceEpoch() / 1000) {}
-
 Transaction::Transaction() : Transactions(), d_value(0.0), o_from(NULL), o_to(NULL), d_quantity(1.0), o_split(NULL), i_time(QDateTime::currentMSecsSinceEpoch() / 1000) {}
-
-Transaction::Transaction(const Transaction *transaction) : Transactions(transaction), d_value(transaction->value()), d_date(transaction->date()), o_from(transaction->fromAccount()), o_to(transaction->toAccount()), s_description(transaction->description()), s_comment(transaction->comment()), s_file(transaction->associatedFile()), s_image(transaction->imagePath()), d_quantity(transaction->quantity()), o_split(NULL), i_time(transaction->timestamp()) {}
-
+Transaction::Transaction(const Transaction *transaction) : Transactions(transaction), d_value(transaction->value()), d_date(transaction->date()), o_from(transaction->fromAccount()), o_to(transaction->toAccount()), s_description(transaction->description()), s_comment(transaction->comment()), s_file(transaction->associatedFile()), d_quantity(transaction->quantity()), o_split(NULL), i_time(transaction->timestamp()) {}
 Transaction::~Transaction() {}
 
 void Transaction::set(const Transactions *trans) {
-    Transactions::set(trans);
-    if(trans->generaltype() == generaltype()) {
-        d_value = ((Transaction*) trans)->value();
-        d_date = ((Transaction*) trans)->date();
-        o_from = ((Transaction*) trans)->fromAccount();
-        o_to = ((Transaction*) trans)->toAccount();
-        s_description = ((Transaction*) trans)->description();
-        s_comment = ((Transaction*) trans)->comment();
-        s_file = ((Transaction*) trans)->associatedFile();
-        s_image = ((Transaction*) trans)->imagePath();
-        d_quantity = ((Transaction*) trans)->quantity();
-        i_time = ((Transaction*) trans)->timestamp();
-    }
+	Transactions::set(trans);
+	if(trans->generaltype() == generaltype()) {
+		d_value = ((Transaction*) trans)->value();
+		d_date = ((Transaction*) trans)->date();
+		o_from = ((Transaction*) trans)->fromAccount();
+		o_to = ((Transaction*) trans)->toAccount();
+		s_description = ((Transaction*) trans)->description();
+		s_comment = ((Transaction*) trans)->comment();
+		s_file = ((Transaction*) trans)->associatedFile();
+		d_quantity = ((Transaction*) trans)->quantity();
+		i_time = ((Transaction*) trans)->timestamp();
+	}
 }
+
 void Transaction::readAttributes(QXmlStreamAttributes *attr, bool *valid) {
 	o_split = NULL;
 	o_from = NULL; o_to = NULL;
@@ -304,7 +301,6 @@ void Transaction::readAttributes(QXmlStreamAttributes *attr, bool *valid) {
 	s_description = attr->value("description").trimmed().toString();
 	s_comment = attr->value("comment").trimmed().toString();
 	s_file = attr->value("file").trimmed().toString();
-        s_image = attr->value("image").trimmed().toString();
 	if(attr->hasAttribute("tags")) readTags(attr->value("tags").toString());
 	if(attr->hasAttribute("links")) readLinks(attr->value("links").toString());
 	read_id(attr, i_id, i_first_revision, i_last_revision);
@@ -334,7 +330,6 @@ void Transaction::writeAttributes(QXmlStreamAttributes *attr) {
 	if(!links.isEmpty()) attr->append("links", writeLinks(false));
 	if(!s_comment.isEmpty()) attr->append("comment", s_comment);
 	if(!s_file.isEmpty()) attr->append("file", s_file);
-        if(!s_image.isEmpty()) attr->append("image", s_image);
 	if(d_quantity != 1.0) attr->append("quantity", QString::number(d_quantity, 'g', SAVE_QUANTITY_PRECISION));
 }
 void Transaction::writeElements(QXmlStreamWriter*) {}
@@ -481,12 +476,17 @@ const QString &Transaction::comment() const {return s_comment;}
 void Transaction::setComment(QString new_comment) {s_comment = new_comment.trimmed();}
 const QString &Transaction::associatedFile() const {return s_file;}
 void Transaction::setAssociatedFile(QString new_attachment) {s_file = new_attachment.trimmed();}
-const QString &Transaction::imagePath() const {return s_image;}
-void Transaction::setImagePath(QString new_image) {s_image = new_image.trimmed();}
 Account *Transaction::fromAccount() const {return o_from;}
 void Transaction::setFromAccount(Account *new_from) {o_from = new_from;}
 Account *Transaction::toAccount() const {return o_to;}
 void Transaction::setToAccount(Account *new_to) {o_to = new_to;}
+GeneralTransactionType Transaction::generaltype() const {return GENERAL_TRANSACTION_TYPE_SINGLE;}
+TransactionSubType Transaction::subtype() const {return (TransactionSubType) type();}
+bool Transaction::relatesToAccount(Account *account, bool include_subs, bool) const {return o_from == account || o_to == account || (include_subs && (o_from->topAccount() == account || o_to->topAccount() == account));}
+void Transaction::replaceAccount(Account *old_account, Account *new_account) {
+	if(o_from == old_account) o_from = new_account;
+	if(o_to == old_account) o_to = new_account;
+}
 double Transaction::accountChange(Account *account, bool include_subs, bool convert) const {
 	if(o_from == account || (include_subs && o_from->topAccount() == account)) return -fromValue(convert);
 	if(o_to == account || (include_subs && o_to->topAccount() == account)) return toValue(convert);
