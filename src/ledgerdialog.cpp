@@ -55,6 +55,8 @@
 #include <QAction>
 #include <QIcon>
 #include <QSize>
+#include <QFontMetrics>
+#include <algorithm>
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 10, 0))
 #	include <QScreen>
 #else
@@ -135,6 +137,10 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setTextAlignment(10, Qt::AlignRight | Qt::AlignVCenter);
 	setTextAlignment(11, Qt::AlignRight | Qt::AlignVCenter);
 	setTextAlignment(0, Qt::AlignCenter | Qt::AlignVCenter);
+	int baseHeight = parent ? std::max(parent->fontMetrics().height() + 4, 32) : 32;
+	QSize sh = sizeHint(0);
+	sh.setHeight(baseHeight + 5);
+	setSizeHint(0, sh);
 	if(parent) {
 		if(!expenseColor.isValid()) expenseColor = createExpenseColor(this, 8);
 		setForeground(8, expenseColor);
@@ -286,7 +292,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QVBoxLayout *box3 = new QVBoxLayout();
 	box2->addLayout(box3);
 	transactionsView = new EqonomizeTreeWidget(this);
-	transactionsView->setIconSize(QSize(20, 20));
+	transactionsView->setIconSize(QSize(32, 32));
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
 	transactionsView->setColumnCount(12);
@@ -1465,7 +1471,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 					selected_item = i;
 				}
 				applyAssociatedPngToComments(i, split->associatedFile());
-				if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 			} else if(split->type() == SPLIT_TRANSACTION_TYPE_LOAN) {
 				if(((DebtPayment*) split)->loan() == account) {
 					DebtPayment *lsplit = (DebtPayment*) split;
@@ -1487,7 +1492,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						}
 						quantity++;
 						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
-						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					ltrans = lsplit->feeTransaction();
 					if(ltrans) {
@@ -1511,7 +1515,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							selected_item = i;
 						}
 						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
-						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					ltrans = lsplit->interestTransaction();
 					if(ltrans) {
@@ -1535,7 +1538,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							selected_item = i;
 						}
 						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
-						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					if(b_tb) {
 						if(previous_date.isValid() && lsplit->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(lsplit->date());
@@ -1558,7 +1560,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							selected_item = i;
 						}
 						applyAssociatedPngToComments(i, split->associatedFile());
-						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					if(previous_date.isValid() && split->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(split->date());
 					previous_balance = balance;
@@ -1597,7 +1598,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 			if(!first_date.isValid()) first_date = previous_date;
 			QString filePath = !trans->associatedFile().isEmpty() ? trans->associatedFile() : (trans->parentSplit() ? trans->parentSplit()->associatedFile() : QString());
 			applyAssociatedPngToComments(i, filePath);
-			if(!trans->associatedFile().isEmpty() || (trans->parentSplit() && !trans->parentSplit()->associatedFile().isEmpty())) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 		}
 		if(transs == trans) {
 			++trans_index;
@@ -1723,3 +1723,4 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
+```[cite: 1]
