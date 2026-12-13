@@ -290,7 +290,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	transactionsView = new EqonomizeTreeWidget(this);
 	transactionsView->setIconSize(QSize(48, 48));
     transactionsView->setStyleSheet(
-    "QTreeWidget::item { padding-top: 10px; padding-bottom: 10px; }"
+    "QTreeWidget::item { padding-top: 5px; padding-bottom: 5px; }"
      );
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
