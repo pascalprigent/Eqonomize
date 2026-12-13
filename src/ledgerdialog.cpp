@@ -42,6 +42,10 @@
 #include <QLineEdit>
 #include <QUrl>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QPixmap>
+#include <QIcon>
+#include <QSize>
 #include <QSaveFile>
 #include <QTemporaryFile>
 #include <QMimeDatabase>
@@ -67,8 +71,6 @@
 #include "transactioneditwidget.h"
 #include "eqonomizevalueedit.h"
 #include "editaccountdialogs.h"
-#include <QFont>
-#include <QApplication>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -81,6 +83,20 @@ extern void setColumnTextWidth(QTreeWidget *w, int i, QString str);
 extern void setColumnDateWidth(QTreeWidget *w, int i);
 extern void setColumnMoneyWidth(QTreeWidget *w, int i, Budget *budget, double v = 9999999.99, int d = -1);
 extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
+
+static QIcon createPngIcon(const QString &fileList, int size = 24) {
+	if(fileList.isEmpty()) return QIcon();
+	QString firstPath = fileList.section(',', 0, 0).trimmed();
+	if((firstPath.startsWith('"') && firstPath.endsWith('"')) || (firstPath.startsWith('\'') && firstPath.endsWith('\''))) {
+		firstPath = firstPath.mid(1, firstPath.size() - 2).trimmed();
+	}
+	QFileInfo info(firstPath);
+	if(!info.exists() || !info.isFile()) return QIcon();
+	if(info.suffix().compare("png", Qt::CaseInsensitive) != 0) return QIcon();
+	QPixmap pix(info.absoluteFilePath());
+	if(pix.isNull()) return QIcon();
+	return QIcon(pix.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
 
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
@@ -110,10 +126,6 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(5, s5);
 	setText(6, s6);
 	setText(7, s7);
-    // Augmenter la taille de police uniquement pour la colonne Étiquettes
-    QFont tagFont = QApplication::font();
-    tagFont.setPointSize(12);
-    setFont(6, tagFont);
 	setText(9, s8);
 	setText(10, s9);
 	setText(11, s10);
@@ -274,9 +286,6 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QVBoxLayout *box3 = new QVBoxLayout();
 	box2->addLayout(box3);
 	transactionsView = new EqonomizeTreeWidget(this);
-    transactionsView->setStyleSheet(
-    "QTreeWidget::item { padding-top: 5px; padding-bottom: 4px; }"
-    );
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
 	transactionsView->setColumnCount(12);
@@ -287,7 +296,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Description", "Transaction description property (transaction title/generic article name)");
 	headers << tr("Account/Category");
 	headers << tr("Payee/Payer");
-	headers << tr("Emoji");
+	headers << tr("Tags");
 	headers << tr("Comments");
 	headers << tr("Expense");
 	headers << tr("Deposit", "Money put into account");
@@ -295,6 +304,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Balance", "Noun. Balance of an account");
 	transactionsView->setHeaderLabels(headers);
 	transactionsView->setRootIsDecorated(false);
+	transactionsView->setIconSize(QSize(24, 24));
 	transactionsView->resizeColumnToContents(0);
 	updateColumnWidths();
 	transactionsView->setColumnHidden(5, true);
@@ -1142,7 +1152,7 @@ void LedgerDialog::transactionSelectionChanged() {
 			if(first_date.isValid() && first_date != last_date) total_balance /= first_date.daysTo(last_date) + 1;
 		}
 		if(quantity + b_initial > 1) {
-			if(b_continuous) statLabel->setText(QString("<div align=\"right\"><b>%1</b> %3 &nbsp; <b>%2</b> %4</div>").arg(tr("Balance change:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(v)).arg(budget->formatValue(quantity, 0)));
+			if(b_continuous) statLabel->setText(QString("<div align=\"right\"><b>%1</b> %4 &nbsp; <b>%2</b> %5 &nbsp; <b>%3</b> %6</div>").arg(tr("Balance change:", "Account balance")).arg(tr("Average balance:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(v)).arg(account->currency()->formatValue(total_balance)).arg(budget->formatValue(quantity, 0)));
 			else statLabel->setText(QString("<div align=\"right\"><b>%1</b> %3 &nbsp; <b>%2</b> %4").arg(tr("Balance change:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(v)).arg(budget->formatValue(quantity, 0)));
 		} else {
 			statLabel->setText(stat_total_text);
@@ -1454,7 +1464,10 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 				if(split == selected_split) {
 					selected_item = i;
 				}
-				if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
+				if(!split->associatedFile().isEmpty()) {
+					QIcon pngIcon = createPngIcon(split->associatedFile(), 24);
+					i->setIcon(value >= 0 ? 9 : 10, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+				}
 			} else if(split->type() == SPLIT_TRANSACTION_TYPE_LOAN) {
 				if(((DebtPayment*) split)->loan() == account) {
 					DebtPayment *lsplit = (DebtPayment*) split;
@@ -1475,7 +1488,10 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							selected_item = i;
 						}
 						quantity++;
-						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
+						if(!split->associatedFile().isEmpty()) {
+							QIcon pngIcon = createPngIcon(split->associatedFile(), 24);
+							i->setIcon(value >= 0 ? 9 : 10, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+						}
 					}
 					ltrans = lsplit->feeTransaction();
 					if(ltrans) {
@@ -1498,7 +1514,10 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
-						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
+						if(!split->associatedFile().isEmpty()) {
+							QIcon pngIcon = createPngIcon(split->associatedFile(), 24);
+							i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+						}
 					}
 					ltrans = lsplit->interestTransaction();
 					if(ltrans) {
@@ -1521,7 +1540,10 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
-						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
+						if(!split->associatedFile().isEmpty()) {
+							QIcon pngIcon = createPngIcon(split->associatedFile(), 24);
+							i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+						}
 					}
 					if(b_tb) {
 						if(previous_date.isValid() && lsplit->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(lsplit->date());
@@ -1543,7 +1565,10 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(split == selected_split) {
 							selected_item = i;
 						}
-						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
+						if(!split->associatedFile().isEmpty()) {
+							QIcon pngIcon = createPngIcon(split->associatedFile(), 24);
+							i->setIcon(value >= 0 ? 9 : 10, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+						}
 					}
 					if(previous_date.isValid() && split->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(split->date());
 					previous_balance = balance;
@@ -1580,7 +1605,11 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 			previous_balance = balance;
 			previous_date = trans->date();
 			if(!first_date.isValid()) first_date = previous_date;
-			if(!trans->associatedFile().isEmpty() || (trans->parentSplit() && !trans->parentSplit()->associatedFile().isEmpty())) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
+			QString assocFile = !trans->associatedFile().isEmpty() ? trans->associatedFile() : (trans->parentSplit() ? trans->parentSplit()->associatedFile() : QString());
+			if(!assocFile.isEmpty()) {
+				QIcon pngIcon = createPngIcon(assocFile, 24);
+				i->setIcon(value >= 0 ? 9 : 10, pngIcon.isNull() ? LOAD_ICON_STATUS("mail-attachment") : pngIcon);
+			}
 		}
 		if(transs == trans) {
 			++trans_index;
@@ -1616,7 +1645,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 	if(account->accountType() == ASSETS_TYPE_LIABILITIES || account->accountType() == ASSETS_TYPE_CREDIT_CARD) {
 		stat_total_text = QString("<div align=\"right\"><b>%1</b> %4 &nbsp; <b>%2</b> %5 &nbsp; <b>%3</b> %6</div>").arg(tr("Current debt:")).arg(tr("Total debt reduction:")).arg(tr("Total interest and fees:")).arg(account->currency()->formatValue(-balance)).arg(account->currency()->formatValue(reductions)).arg(account->currency()->formatValue(expenses));
 	} else {
-    stat_total_text = QString("<div align=\"right\"><b>%1</b> %3 &nbsp; <b>%2</b> %4</div>").arg(tr("Current balance:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(balance)).arg(budget->formatValue(quantity, 0));
+		stat_total_text = QString("<div align=\"right\"><b>%1</b> %4 &nbsp; <b>%2</b> %5 &nbsp; <b>%3</b> %6</div>").arg(tr("Current balance:", "Account balance")).arg(tr("Average balance:", "Account balance")).arg(tr("Number of transactions:")).arg(account->currency()->formatValue(balance)).arg(account->currency()->formatValue(total_balance)).arg(budget->formatValue(quantity, 0));
 	}
 	statLabel->setText(stat_total_text);
 	labelExpenseColor = QColor();
@@ -1706,3 +1735,9 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
+```[cite: 5]
+
+### Vérification
+
+1. Enregistrez ce contenu dans votre fichier source et relancez la compilation sous Windows.
+2. Associez un fichier `.png` à une transaction puis ouvrez le registre du compte concerné : une miniature de `24x24` s'affiche à la place de l'icône d'attachement (et les autres types de fichiers continuent d'afficher `mail-attachment`)[cite: 5].
