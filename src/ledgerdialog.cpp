@@ -1735,9 +1735,3 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
-```[cite: 5]
-
-### Vérification
-
-1. Enregistrez ce contenu dans votre fichier source et relancez la compilation sous Windows.
-2. Associez un fichier `.png` à une transaction puis ouvrez le registre du compte concerné : une miniature de `24x24` s'affiche à la place de l'icône d'attachement (et les autres types de fichiers continuent d'afficher `mail-attachment`)[cite: 5].
