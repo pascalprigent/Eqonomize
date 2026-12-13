@@ -54,6 +54,7 @@
 #include <QMenu>
 #include <QAction>
 #include <QIcon>
+#include <QSize>
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 10, 0))
 #	include <QScreen>
 #else
@@ -83,6 +84,22 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
+
+namespace {
+	void applyAssociatedPngToComments(QTreeWidgetItem *item, const QString &associatedFiles) {
+		if(!item || associatedFiles.isEmpty()) return;
+		QString firstPath = associatedFiles.section(',', 0, 0).trimmed();
+		if((firstPath.startsWith("\"") && firstPath.endsWith("\"")) || (firstPath.startsWith("\'") && firstPath.endsWith("\'"))) {
+			firstPath = firstPath.mid(1, firstPath.size() - 2).trimmed();
+		}
+		if(firstPath.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)) {
+			QIcon pngIcon(firstPath);
+			if(!pngIcon.isNull()) {
+				item->setIcon(7, pngIcon);
+			}
+		}
+	}
+}
 
 class LedgerListViewItem : public QTreeWidgetItem, public QObject {
 	protected:
@@ -269,6 +286,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QVBoxLayout *box3 = new QVBoxLayout();
 	box2->addLayout(box3);
 	transactionsView = new EqonomizeTreeWidget(this);
+	transactionsView->setIconSize(QSize(20, 20));
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
 	transactionsView->setColumnCount(12);
@@ -1387,7 +1405,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 	Q_UNUSED(update_reconciliation_date);
 	expenseColor = QColor();
 	incomeColor = QColor();
-	static const QIcon transactionPngIcon(QStringLiteral("C:/chemin/vers/icone_transaction.png"));
 	int scroll_h = transactionsView->horizontalScrollBar()->value();
 	int scroll_v = transactionsView->verticalScrollBar()->value();
 	if(b_ascending) scroll_v = transactionsView->verticalScrollBar()->maximum() - scroll_v;
@@ -1438,7 +1455,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 				previous_date = split->date();
 				if(!first_date.isValid()) first_date = previous_date;
 				LedgerListViewItem *i = new LedgerListViewItem(NULL, split, NULL, QLocale().toString(split->date(), QLocale::ShortFormat), tr("Split Transaction"), split->description(), ((MultiItemTransaction*) split)->fromAccountsString(), split->payeeText(), split->tagsText(), split->comment(), (value >= 0.0) ? account->currency()->formatValue(value) : QString(), (value < 0.0) ? account->currency()->formatValue(-value) : QString(), account->currency()->formatValue(balance));
-				if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 				if(b_ascending) transactionsView->addTopLevelItem(i);
 				else transactionsView->insertTopLevelItem(0, i);
 				i->setColors();
@@ -1448,6 +1464,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 				if(split == selected_split) {
 					selected_item = i;
 				}
+				applyAssociatedPngToComments(i, split->associatedFile());
 				if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 			} else if(split->type() == SPLIT_TRANSACTION_TYPE_LOAN) {
 				if(((DebtPayment*) split)->loan() == account) {
@@ -1460,7 +1477,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						balance += value;
 						reductions += value;
 						LedgerListViewItem *i = new LedgerListViewItem(ltrans, NULL, NULL, QLocale().toString(split->date(), QLocale::ShortFormat), tr("Debt Payment"), tr("Reduction"), ltrans->fromAccount()->name(), lsplit->loan()->maintainer(), ltrans->tagsText(true), lsplit->comment(), (value >= 0.0) ? account->currency()->formatValue(value) : QString(), value >= 0.0 ? QString() : account->currency()->formatValue(-value), account->currency()->formatValue(balance));
-						if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 						if(b_ascending) transactionsView->addTopLevelItem(i);
 						else transactionsView->insertTopLevelItem(0, i);
 						i->setColors();
@@ -1470,6 +1486,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							selected_item = i;
 						}
 						quantity++;
+						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
 						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					ltrans = lsplit->feeTransaction();
@@ -1484,7 +1501,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							quantity++;
 						}
 						LedgerListViewItem *i = new LedgerListViewItem(ltrans, NULL, NULL, QLocale().toString(split->date(), QLocale::ShortFormat), tr("Debt Payment"), tr("Fee"), ltrans->fromAccount()->name(), ((DebtFee*) ltrans)->payee(), ltrans->tagsText(true), lsplit->comment(), (to_balance || value >= 0.0) ? QString() : account->currency()->formatValue(-value), (to_balance && value >= 0.0) ? account->currency()->formatValue(value) : QString(), account->currency()->formatValue(balance), to_balance ? QString() : account->currency()->formatValue(value));
-						if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 						if(b_ascending) transactionsView->addTopLevelItem(i);
 						else transactionsView->insertTopLevelItem(0, i);
 						i->setColors();
@@ -1494,6 +1510,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
+						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
 						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					ltrans = lsplit->interestTransaction();
@@ -1508,7 +1525,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 							quantity++;
 						}
 						LedgerListViewItem *i = new LedgerListViewItem(ltrans, NULL, NULL, QLocale().toString(split->date(), QLocale::ShortFormat), tr("Debt Payment"), tr("Interest"), ltrans->fromAccount()->name(), ((DebtInterest*) ltrans)->payee(), ltrans->tagsText(true), lsplit->comment(), (to_balance || value >= 0.0) ? QString() : account->currency()->formatValue(-value), (to_balance && value >= 0.0) ? account->currency()->formatValue(value) : QString(), account->currency()->formatValue(balance), to_balance ? QString() : account->currency()->formatValue(value));
-						if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 						if(b_ascending) transactionsView->addTopLevelItem(i);
 						else transactionsView->insertTopLevelItem(0, i);
 						i->setColors();
@@ -1518,6 +1534,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(ltrans == selected_transaction) {
 							selected_item = i;
 						}
+						applyAssociatedPngToComments(i, !ltrans->associatedFile().isEmpty() ? ltrans->associatedFile() : split->associatedFile());
 						if(!split->associatedFile().isEmpty()) i->setIcon(to_balance ? (value >= 0.0 ? 10 : 9) : 8, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					if(b_tb) {
@@ -1531,7 +1548,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 					if(value != 0.0) {
 						balance += value;
 						LedgerListViewItem *i = new LedgerListViewItem(NULL, split, NULL, QLocale().toString(split->date(), QLocale::ShortFormat), tr("Debt Payment"), split->description(), ((DebtPayment*) split)->loan()->name(), ((DebtPayment*) split)->loan()->maintainer(), split->tagsText(), split->comment(), (value >= 0.0) ? account->currency()->formatValue(value) : QString(), (value < 0.0) ? account->currency()->formatValue(-value) : QString(), account->currency()->formatValue(balance));
-						if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 						if(b_ascending) transactionsView->addTopLevelItem(i);
 						else transactionsView->insertTopLevelItem(0, i);
 						i->setColors();
@@ -1541,6 +1557,7 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 						if(split == selected_split) {
 							selected_item = i;
 						}
+						applyAssociatedPngToComments(i, split->associatedFile());
 						if(!split->associatedFile().isEmpty()) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 					}
 					if(previous_date.isValid() && split->date() != previous_date) total_balance += previous_balance * previous_date.daysTo(split->date());
@@ -1553,7 +1570,6 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 			double value = trans->accountChange(account);
 			balance += value;
 			LedgerListViewItem *i = new LedgerListViewItem(trans, NULL, NULL, QLocale().toString(trans->date(), QLocale::ShortFormat), QString(), trans->description(), account == trans->fromAccount() ? trans->toAccount()->name() : trans->fromAccount()->name(), trans->payeeText(), trans->tagsText(true), trans->comment(), (value >= 0.0) ? account->currency()->formatValue(value) : QString(), value >= 0.0 ? QString() : account->currency()->formatValue(-value), account->currency()->formatValue(balance));
-			if(!transactionPngIcon.isNull()) i->setIcon(3, transactionPngIcon);
 			quantity++;
 			if(b_ascending) transactionsView->addTopLevelItem(i);
 			else transactionsView->insertTopLevelItem(0, i);
@@ -1579,6 +1595,8 @@ void LedgerDialog::updateTransactions(bool update_reconciliation_date) {
 			previous_balance = balance;
 			previous_date = trans->date();
 			if(!first_date.isValid()) first_date = previous_date;
+			QString filePath = !trans->associatedFile().isEmpty() ? trans->associatedFile() : (trans->parentSplit() ? trans->parentSplit()->associatedFile() : QString());
+			applyAssociatedPngToComments(i, filePath);
 			if(!trans->associatedFile().isEmpty() || (trans->parentSplit() && !trans->parentSplit()->associatedFile().isEmpty())) i->setIcon(value >= 0 ? 9 : 10, LOAD_ICON_STATUS("mail-attachment"));
 		}
 		if(transs == trans) {
@@ -1705,4 +1723,3 @@ void LedgerDialog::searchChanged(const QString &str) {
 	searchNextButton->setEnabled(!str.trimmed().isEmpty());
 	searchPreviousButton->setEnabled(!str.trimmed().isEmpty());
 }
-
