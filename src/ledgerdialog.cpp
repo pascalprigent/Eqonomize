@@ -275,7 +275,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	box2->addLayout(box3);
 	transactionsView = new EqonomizeTreeWidget(this);
     transactionsView->setStyleSheet(
-    "QTreeWidget::item { padding-top: 5px; padding-bottom: 4px; }"
+    "QTreeWidget::item { padding-top: 6px; padding-bottom: 6px; }"
     );
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
