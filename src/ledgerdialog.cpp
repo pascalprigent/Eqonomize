@@ -112,7 +112,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(7, s7);
     // Augmenter la taille de police uniquement pour la colonne Étiquettes
     QFont tagFont = QApplication::font();
-    tagFont.setPointSize(13);
+    tagFont.setPointSize(12);
     setFont(6, tagFont);
 	setText(9, s8);
 	setText(10, s9);
