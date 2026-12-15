@@ -161,19 +161,13 @@ void LedgerListViewItem::setReconciled(int b, int mark) {
 	updateMark(mark);
 }
 void LedgerListViewItem::updateMark(int mark) {
-	if(mark < -1) return;
-	QBrush br;
-	if(mark == 0 || (mark > 0 && b_reconciled != 0)) {
-		br = treeWidget()->viewport()->palette().alternateBase();
-	} else if(mark > 0) {
-		br = treeWidget()->viewport()->palette().base();
-	}
-	if(background(1) != br) {
-		for(int c = 0; c <= 11; c++) {
-			setBackground(c, br);
-		}
-	}
-	if(isDisabled() != (mark >= 0 && b_reconciled < 0)) setDisabled(mark >= 0 && b_reconciled < 0);
+    if(mark < -1) return;
+
+    // Conserver le formatage alterné blanc/gris des lignes.
+    // Ne pas colorer les opérations selon leur état de rapprochement.
+
+    if(isDisabled() != (mark >= 0 && b_reconciled < 0))
+        setDisabled(mark >= 0 && b_reconciled < 0);
 }
 void LedgerListViewItem::setColors() {
 	if(!expenseColor.isValid()) expenseColor = createExpenseColor(this, 8);
@@ -259,6 +253,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	printButton = topbuttons->addButton(tr("Print…"), QDialogButtonBox::ActionRole);
 	printButton->setAutoDefault(false);
 	reconcileButton = topbuttons->addButton(tr("Reconcile", "Accounting context"), QDialogButtonBox::ActionRole);
+    reconcileButton->hide();
 	reconcileButton->setCheckable(true);
 
 	reconcileButton->setChecked(true);
@@ -547,7 +542,7 @@ void LedgerDialog::popupListMenu(const QPoint &p) {
 }
 void LedgerDialog::toggleReconciliation(bool b) {
 	transactionsView->setColumnHidden(0, !b);
-	transactionsView->setAlternatingRowColors(!b);
+	transactionsView->setAlternatingRowColors(true);
 	reconcileWidget->setVisible(b);
 	markReconciledButton->setVisible(b);
 	if(b) {
