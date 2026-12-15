@@ -126,7 +126,7 @@ void paint(QPainter *painter,
 
         if (index.column() == 0 && hasCheck) {
             if (isUncheckedRow && !(opt.state & QStyle::State_Selected)) {
-                opt.backgroundBrush = QBrush(QColor(255, 235, 238));
+                opt.backgroundBrush = QBrush(QColor(255, 205, 210));
             }
             opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
             opt.text.clear();
