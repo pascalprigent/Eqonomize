@@ -106,7 +106,7 @@ public:
         return size;
     }
 
-    void paint(QPainter *painter,
+void paint(QPainter *painter,
                const QStyleOptionViewItem &option,
                const QModelIndex &index) const override {
         QStyleOptionViewItem opt(option);
@@ -116,19 +116,18 @@ public:
         QStyle *style = widget ? widget->style() : QApplication::style();
 
         QModelIndex checkIndex = index.siblingAtColumn(0);
-        bool hasCheck = checkIndex.data(Qt::CheckStateRole).isValid();
+        QVariant checkData = checkIndex.data(Qt::CheckStateRole);
+        bool hasCheck = checkData.isValid();
         Qt::CheckState checkState = hasCheck
-            ? static_cast<Qt::CheckState>(checkIndex.data(Qt::CheckStateRole).toInt())
+            ? static_cast<Qt::CheckState>(checkData.toInt())
             : Qt::Unchecked;
 
-        if (hasCheck && checkState == Qt::Unchecked && !(opt.state & QStyle::State_Selected)) {
-            painter->save();
-            painter->fillRect(opt.rect, QColor(255, 235, 238));
-            painter->restore();
-            opt.backgroundBrush = QBrush(Qt::NoBrush);
-        }
+        bool isUncheckedRow = hasCheck && (checkState == Qt::Unchecked);
 
         if (index.column() == 0 && hasCheck) {
+            if (isUncheckedRow && !(opt.state & QStyle::State_Selected)) {
+                opt.backgroundBrush = QBrush(QColor(255, 235, 238));
+            }
             opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
             opt.text.clear();
             opt.icon = QIcon();
@@ -141,7 +140,7 @@ public:
 
             indicatorRect.moveCenter(opt.rect.center());
             checkOpt.rect = indicatorRect;
-            checkOpt.state = (checkOpt.state & ~QStyle::State_On & ~QStyle::State_Off & ~QStyle::State_NoChange);
+            checkOpt.state &= ~(QStyle::State_On | QStyle::State_Off | QStyle::State_NoChange);
 
             if (checkState == Qt::Checked) {
                 checkOpt.state |= QStyle::State_On;
@@ -158,6 +157,10 @@ public:
             style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck,
                                  &checkOpt, painter, widget);
             return;
+        }
+
+        if (isUncheckedRow && !(opt.state & QStyle::State_Selected)) {
+            opt.backgroundBrush = QBrush(QColor(255, 235, 238));
         }
 
         QStyledItemDelegate::paint(painter, opt, index);
@@ -246,7 +249,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 void LedgerListViewItem::setReconciled(int b, int mark) {
 	b_reconciled = b;
 	if(b < 0) {
-		setCheckState(0, Qt::Unchecked);
+		setData(0, Qt::CheckStateRole, QVariant());
 	} else if(b) {
 		setCheckState(0, Qt::Checked);
 	} else {
