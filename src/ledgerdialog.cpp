@@ -279,7 +279,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 
     transactionsView->setStyleSheet(
     "QTreeWidget::item {"
-    "    height: 42px;"
+    "    height: 38px;"
     "    padding: 0px;"
    "}"
     );
