@@ -271,12 +271,19 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 
 	QHBoxLayout *box2 = new QHBoxLayout();
 	box1->addLayout(box2);
+
 	QVBoxLayout *box3 = new QVBoxLayout();
 	box2->addLayout(box3);
+
 	transactionsView = new EqonomizeTreeWidget(this);
+
     transactionsView->setStyleSheet(
-    "QTreeWidget::item { padding-top: 10px; padding-bottom: 10px; }"
+    "QTreeWidget::item {"
+    "    height: 42px;"
+    "    padding: 0px;"
+   "}"
     );
+
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
 	transactionsView->setColumnCount(12);
