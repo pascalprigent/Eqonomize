@@ -72,6 +72,9 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QSize>
+#include <QPainter>
+#include <QStyle>
+#include <QMouseEvent>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -88,7 +91,8 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
 
-// Delegate qui impose une hauteur identique à toutes les lignes du registre.
+// Delegate qui impose une hauteur identique à toutes les lignes du registre
+// et centre la case à cocher de la colonne 0 (R).
 class LedgerFixedHeightDelegate : public QStyledItemDelegate {
 public:
     explicit LedgerFixedHeightDelegate(QObject *parent = nullptr)
@@ -99,6 +103,84 @@ public:
         QSize size = QStyledItemDelegate::sizeHint(option, index);
         size.setHeight(35);
         return size;
+    }
+
+    void paint(QPainter *painter,
+               const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override {
+        if (index.column() == 0 && index.data(Qt::CheckStateRole).isValid()) {
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, index);
+
+            const QWidget *widget = opt.widget;
+            QStyle *style = widget ? widget->style() : QApplication::style();
+
+            opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+            opt.text.clear();
+            opt.icon = QIcon();
+            style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+
+            QStyleOptionViewItem checkOpt(option);
+            initStyleOption(&checkOpt, index);
+            QRect indicatorRect = style->subElementRect(
+                QStyle::SE_ItemViewItemCheckIndicator, &checkOpt, widget);
+
+            indicatorRect.moveCenter(opt.rect.center());
+            checkOpt.rect = indicatorRect;
+            checkOpt.state = (checkOpt.state & ~QStyle::State_On & ~QStyle::State_Off & ~QStyle::State_NoChange);
+
+            Qt::CheckState state = static_cast<Qt::CheckState>(
+                index.data(Qt::CheckStateRole).toInt());
+            if (state == Qt::Checked) {
+                checkOpt.state |= QStyle::State_On;
+            } else if (state == Qt::PartiallyChecked) {
+                checkOpt.state |= QStyle::State_NoChange;
+            } else {
+                checkOpt.state |= QStyle::State_Off;
+            }
+
+            if (!(index.flags() & Qt::ItemIsEnabled)) {
+                checkOpt.state &= ~QStyle::State_Enabled;
+            }
+
+            style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck,
+                                 &checkOpt, painter, widget);
+            return;
+        }
+
+        QStyledItemDelegate::paint(painter, option, index);
+    }
+
+    bool editorEvent(QEvent *event,
+                     QAbstractItemModel *model,
+                     const QStyleOptionViewItem &option,
+                     const QModelIndex &index) override {
+        if (index.column() == 0 &&
+            (index.flags() & Qt::ItemIsEnabled) &&
+            (index.flags() & Qt::ItemIsUserCheckable) &&
+            index.data(Qt::CheckStateRole).isValid()) {
+            if (event->type() == QEvent::MouseButtonRelease ||
+                event->type() == QEvent::MouseButtonDblClick) {
+                QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+                if (mouseEvent->button() == Qt::LeftButton) {
+                    const QWidget *widget = option.widget;
+                    QStyle *style = widget ? widget->style() : QApplication::style();
+                    QRect indicatorRect = style->subElementRect(
+                        QStyle::SE_ItemViewItemCheckIndicator, &option, widget);
+                    indicatorRect.moveCenter(option.rect.center());
+
+                    if (indicatorRect.adjusted(-4, -4, 4, 4).contains(mouseEvent->pos())) {
+                        Qt::CheckState current = static_cast<Qt::CheckState>(
+                            index.data(Qt::CheckStateRole).toInt());
+                        Qt::CheckState next = (current == Qt::Checked)
+                            ? Qt::Unchecked : Qt::Checked;
+                        model->setData(index, next, Qt::CheckStateRole);
+                        return true;
+                    }
+                }
+            }
+        }
+        return QStyledItemDelegate::editorEvent(event, model, option, index);
     }
 };
 
