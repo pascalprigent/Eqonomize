@@ -259,9 +259,15 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileButton->setChecked(true);
 
 	reconcileButton->setAutoDefault(false);
-	markReconciledButton = topbuttons->addButton(tr("Mark all as reconciled", "Accounting context"), QDialogButtonBox::ActionRole);
+
+	markReconciledButton = topbuttons->addButton(
+		tr("Mark all as reconciled", "Accounting context"), 
+		QDialogButtonBox::ActionRole
+		);
 	markReconciledButton->setAutoDefault(false);
+
     markReconciledButton->hide();  // Masquer le bouton
+
 	topbox->addWidget(topbuttons);
 	QHBoxLayout *findbox = new QHBoxLayout();
 	findbox->setSpacing(0);
@@ -548,7 +554,7 @@ void LedgerDialog::toggleReconciliation(bool b) {
 	transactionsView->setColumnHidden(0, !b);
 	transactionsView->setAlternatingRowColors(true);
 	reconcileWidget->setVisible(b);
-	markReconciledButton->setVisible(b);
+	markReconciledButton->hide();
 	if(b) {
 		updateReconciliationStats(true, false, true);
 	} else {
