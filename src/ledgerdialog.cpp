@@ -260,7 +260,9 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	printButton->setAutoDefault(false);
 	reconcileButton = topbuttons->addButton(tr("Reconcile", "Accounting context"), QDialogButtonBox::ActionRole);
 	reconcileButton->setCheckable(true);
-	reconcileButton->setChecked(do_reconciliation);
+
+	reconcileButton->setChecked(true);
+
 	reconcileButton->setAutoDefault(false);
 	markReconciledButton = topbuttons->addButton(tr("Mark all as reconciled", "Accounting context"), QDialogButtonBox::ActionRole);
 	markReconciledButton->setAutoDefault(false);
