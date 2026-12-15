@@ -69,6 +69,9 @@
 #include "editaccountdialogs.h"
 #include <QFont>
 #include <QApplication>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+#include <QSize>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -84,6 +87,20 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
+
+// Delegate qui impose une hauteur identique à toutes les lignes du registre.
+class LedgerFixedHeightDelegate : public QStyledItemDelegate {
+public:
+    explicit LedgerFixedHeightDelegate(QObject *parent = nullptr)
+        : QStyledItemDelegate(parent) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &option,
+                   const QModelIndex &index) const override {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        size.setHeight(38);
+        return size;
+    }
+};
 
 class LedgerListViewItem : public QTreeWidgetItem, public QObject {
 	protected:
@@ -277,12 +294,9 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 
 	transactionsView = new EqonomizeTreeWidget(this);
 
-    transactionsView->setStyleSheet(
-    "QTreeWidget::item {"
-    "    height: 38px;"
-    "    padding: 0px;"
-   "}"
-    );
+    // Hauteur uniforme de 38 pixels, indépendante de la taille des emojis.
+    transactionsView->setItemDelegate(new LedgerFixedHeightDelegate(transactionsView));
+    transactionsView->setUniformRowHeights(true);
 
 	transactionsView->setSortingEnabled(false);
 	transactionsView->setAllColumnsShowFocus(true);
