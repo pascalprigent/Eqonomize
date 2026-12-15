@@ -91,8 +91,9 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
 
-// Delegate qui impose une hauteur identique à toutes les lignes du registre
-// et centre la case à cocher de la colonne 0 (R).
+// Delegate qui impose une hauteur identique à toutes les lignes du registre,
+// centre la case à cocher de la colonne 0 (R) et applique un rouge clair
+// très doux lorsque la case est vide.
 class LedgerFixedHeightDelegate : public QStyledItemDelegate {
 public:
     explicit LedgerFixedHeightDelegate(QObject *parent = nullptr)
@@ -108,13 +109,26 @@ public:
     void paint(QPainter *painter,
                const QStyleOptionViewItem &option,
                const QModelIndex &index) const override {
-        if (index.column() == 0 && index.data(Qt::CheckStateRole).isValid()) {
-            QStyleOptionViewItem opt(option);
-            initStyleOption(&opt, index);
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
 
-            const QWidget *widget = opt.widget;
-            QStyle *style = widget ? widget->style() : QApplication::style();
+        const QWidget *widget = opt.widget;
+        QStyle *style = widget ? widget->style() : QApplication::style();
 
+        QModelIndex checkIndex = index.siblingAtColumn(0);
+        bool hasCheck = checkIndex.data(Qt::CheckStateRole).isValid();
+        Qt::CheckState checkState = hasCheck
+            ? static_cast<Qt::CheckState>(checkIndex.data(Qt::CheckStateRole).toInt())
+            : Qt::Unchecked;
+
+        if (hasCheck && checkState == Qt::Unchecked && !(opt.state & QStyle::State_Selected)) {
+            painter->save();
+            painter->fillRect(opt.rect, QColor(255, 235, 238));
+            painter->restore();
+            opt.backgroundBrush = QBrush(Qt::NoBrush);
+        }
+
+        if (index.column() == 0 && hasCheck) {
             opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
             opt.text.clear();
             opt.icon = QIcon();
@@ -129,11 +143,9 @@ public:
             checkOpt.rect = indicatorRect;
             checkOpt.state = (checkOpt.state & ~QStyle::State_On & ~QStyle::State_Off & ~QStyle::State_NoChange);
 
-            Qt::CheckState state = static_cast<Qt::CheckState>(
-                index.data(Qt::CheckStateRole).toInt());
-            if (state == Qt::Checked) {
+            if (checkState == Qt::Checked) {
                 checkOpt.state |= QStyle::State_On;
-            } else if (state == Qt::PartiallyChecked) {
+            } else if (checkState == Qt::PartiallyChecked) {
                 checkOpt.state |= QStyle::State_NoChange;
             } else {
                 checkOpt.state |= QStyle::State_Off;
@@ -148,7 +160,7 @@ public:
             return;
         }
 
-        QStyledItemDelegate::paint(painter, option, index);
+        QStyledItemDelegate::paint(painter, opt, index);
     }
 
     bool editorEvent(QEvent *event,
