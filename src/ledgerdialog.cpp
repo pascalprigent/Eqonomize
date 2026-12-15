@@ -337,6 +337,8 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Withdrawal", "Money taken out from account");
 	headers << tr("Balance", "Noun. Balance of an account");
 	transactionsView->setHeaderLabels(headers);
+	// Centrer également le titre de la colonne Notes.
+	transactionsView->headerItem()->setTextAlignment(7, Qt::AlignCenter | Qt::AlignVCenter);
 	transactionsView->setRootIsDecorated(false);
 	transactionsView->resizeColumnToContents(0);
 	updateColumnWidths();
