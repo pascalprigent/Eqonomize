@@ -72,9 +72,6 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QSize>
-#include <QPainter>
-#include <QStyle>
-#include <QMouseEvent>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -91,9 +88,7 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
 
-// Delegate qui impose une hauteur identique à toutes les lignes du registre,
-// centre la case à cocher de la colonne 0 (R) et applique un rouge clair
-// très doux lorsque la case est vide.
+// Delegate qui impose une hauteur identique à toutes les lignes du registre.
 class LedgerFixedHeightDelegate : public QStyledItemDelegate {
 public:
     explicit LedgerFixedHeightDelegate(QObject *parent = nullptr)
@@ -104,98 +99,6 @@ public:
         QSize size = QStyledItemDelegate::sizeHint(option, index);
         size.setHeight(35);
         return size;
-    }
-
-void paint(QPainter *painter,
-               const QStyleOptionViewItem &option,
-               const QModelIndex &index) const override {
-        QStyleOptionViewItem opt(option);
-        initStyleOption(&opt, index);
-
-        const QWidget *widget = opt.widget;
-        QStyle *style = widget ? widget->style() : QApplication::style();
-
-        QModelIndex checkIndex = index.siblingAtColumn(0);
-        QVariant checkData = checkIndex.data(Qt::CheckStateRole);
-        bool hasCheck = checkData.isValid();
-        Qt::CheckState checkState = hasCheck
-            ? static_cast<Qt::CheckState>(checkData.toInt())
-            : Qt::Unchecked;
-
-        bool isUncheckedRow = hasCheck && (checkState == Qt::Unchecked);
-
-        if (index.column() == 0 && hasCheck) {
-            if (isUncheckedRow && !(opt.state & QStyle::State_Selected)) {
-                opt.backgroundBrush = QBrush(QColor(255, 205, 210));
-            }
-            opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
-            opt.text.clear();
-            opt.icon = QIcon();
-            style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
-
-            QStyleOptionViewItem checkOpt(option);
-            initStyleOption(&checkOpt, index);
-            QRect indicatorRect = style->subElementRect(
-                QStyle::SE_ItemViewItemCheckIndicator, &checkOpt, widget);
-
-            indicatorRect.moveCenter(opt.rect.center());
-            checkOpt.rect = indicatorRect;
-            checkOpt.state &= ~(QStyle::State_On | QStyle::State_Off | QStyle::State_NoChange);
-
-            if (checkState == Qt::Checked) {
-                checkOpt.state |= QStyle::State_On;
-            } else if (checkState == Qt::PartiallyChecked) {
-                checkOpt.state |= QStyle::State_NoChange;
-            } else {
-                checkOpt.state |= QStyle::State_Off;
-            }
-
-            if (!(index.flags() & Qt::ItemIsEnabled)) {
-                checkOpt.state &= ~QStyle::State_Enabled;
-            }
-
-            style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck,
-                                 &checkOpt, painter, widget);
-            return;
-        }
-
-        if (isUncheckedRow && !(opt.state & QStyle::State_Selected)) {
-            opt.backgroundBrush = QBrush(QColor(255, 235, 238));
-        }
-
-        QStyledItemDelegate::paint(painter, opt, index);
-    }
-
-    bool editorEvent(QEvent *event,
-                     QAbstractItemModel *model,
-                     const QStyleOptionViewItem &option,
-                     const QModelIndex &index) override {
-        if (index.column() == 0 &&
-            (index.flags() & Qt::ItemIsEnabled) &&
-            (index.flags() & Qt::ItemIsUserCheckable) &&
-            index.data(Qt::CheckStateRole).isValid()) {
-            if (event->type() == QEvent::MouseButtonRelease ||
-                event->type() == QEvent::MouseButtonDblClick) {
-                QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
-                if (mouseEvent->button() == Qt::LeftButton) {
-                    const QWidget *widget = option.widget;
-                    QStyle *style = widget ? widget->style() : QApplication::style();
-                    QRect indicatorRect = style->subElementRect(
-                        QStyle::SE_ItemViewItemCheckIndicator, &option, widget);
-                    indicatorRect.moveCenter(option.rect.center());
-
-                    if (indicatorRect.adjusted(-4, -4, 4, 4).contains(mouseEvent->pos())) {
-                        Qt::CheckState current = static_cast<Qt::CheckState>(
-                            index.data(Qt::CheckStateRole).toInt());
-                        Qt::CheckState next = (current == Qt::Checked)
-                            ? Qt::Unchecked : Qt::Checked;
-                        model->setData(index, next, Qt::CheckStateRole);
-                        return true;
-                    }
-                }
-            }
-        }
-        return QStyledItemDelegate::editorEvent(event, model, option, index);
     }
 };
 
@@ -224,6 +127,10 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(5, s5);
 	setText(6, s6);
 	setText(7, s7);
+	// Conserver le commentaire original, même lorsque le symbole est affiché.
+	setData(7, Qt::UserRole, s7);
+	// Centrer le symbole dans la colonne Notes.
+	setTextAlignment(7, Qt::AlignCenter | Qt::AlignVCenter);
     // Augmenter la taille de police uniquement pour la colonne Étiquettes
     QFont tagFont = QApplication::font();
     tagFont.setPointSize(13);
@@ -249,12 +156,25 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 void LedgerListViewItem::setReconciled(int b, int mark) {
 	b_reconciled = b;
 	if(b < 0) {
-		setData(0, Qt::CheckStateRole, QVariant());
+		setCheckState(0, Qt::Unchecked);
 	} else if(b) {
 		setCheckState(0, Qt::Checked);
 	} else {
 		setCheckState(0, Qt::Unchecked);
 	}
+
+	// Afficher un symbole dans Notes lorsque la case de rapprochement est vide.
+	if(b == 0) {
+		setText(7, QString::fromUtf8("●"));
+		QFont symbolFont = QApplication::font();
+		symbolFont.setPointSize(10);
+		setFont(7, symbolFont);
+	} else {
+		// Restaurer le commentaire original (ou le champ vide).
+		setText(7, data(7, Qt::UserRole).toString());
+		setFont(7, QApplication::font());
+	}
+
 	updateMark(mark);
 }
 void LedgerListViewItem::updateMark(int mark) {
