@@ -97,7 +97,7 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option,
                    const QModelIndex &index) const override {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        size.setHeight(38);
+        size.setHeight(35);
         return size;
     }
 };
@@ -129,7 +129,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(7, s7);
     // Augmenter la taille de police uniquement pour la colonne Étiquettes
     QFont tagFont = QApplication::font();
-    tagFont.setPointSize(14);
+    tagFont.setPointSize(13);
     setFont(6, tagFont);
 	setText(9, s8);
 	setText(10, s9);
