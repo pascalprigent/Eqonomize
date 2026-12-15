@@ -131,6 +131,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
     QFont tagFont = QApplication::font();
     tagFont.setPointSize(13);
     setFont(6, tagFont);
+    setTextAlignment(6, Qt::AlignCenter);
 	setText(9, s8);
 	setText(10, s9);
 	setText(11, s10);
