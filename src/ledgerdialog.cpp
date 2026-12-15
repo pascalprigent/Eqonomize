@@ -127,10 +127,6 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 	setText(5, s5);
 	setText(6, s6);
 	setText(7, s7);
-	// Conserver le commentaire original, même lorsque le symbole est affiché.
-	setData(7, Qt::UserRole, s7);
-	// Centrer le symbole dans la colonne Notes.
-	setTextAlignment(7, Qt::AlignCenter | Qt::AlignVCenter);
     // Augmenter la taille de police uniquement pour la colonne Étiquettes
     QFont tagFont = QApplication::font();
     tagFont.setPointSize(13);
@@ -162,19 +158,6 @@ void LedgerListViewItem::setReconciled(int b, int mark) {
 	} else {
 		setCheckState(0, Qt::Unchecked);
 	}
-
-	// Afficher un symbole dans Notes lorsque la case de rapprochement est vide.
-	if(b == 0) {
-		setText(7, QString::fromUtf8("●"));
-		QFont symbolFont = QApplication::font();
-		symbolFont.setPointSize(10);
-		setFont(7, symbolFont);
-	} else {
-		// Restaurer le commentaire original (ou le champ vide).
-		setText(7, data(7, Qt::UserRole).toString());
-		setFont(7, QApplication::font());
-	}
-
 	updateMark(mark);
 }
 void LedgerListViewItem::updateMark(int mark) {
@@ -337,15 +320,12 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Withdrawal", "Money taken out from account");
 	headers << tr("Balance", "Noun. Balance of an account");
 	transactionsView->setHeaderLabels(headers);
-	// Centrer également le titre de la colonne Notes.
-	transactionsView->headerItem()->setTextAlignment(7, Qt::AlignCenter | Qt::AlignVCenter);
 	transactionsView->setRootIsDecorated(false);
 	transactionsView->resizeColumnToContents(0);
 	updateColumnWidths();
 	transactionsView->setColumnHidden(5, true);
 	transactionsView->setColumnHidden(6, true);
 	transactionsView->setColumnHidden(7, true);
-    transactionsView->headerItem()->setTextAlignment(0, Qt::AlignCenter);
 	transactionsView->setSelectionMode(QTreeWidget::ExtendedSelection);
 	QSizePolicy sp = transactionsView->sizePolicy();
 	sp.setHorizontalPolicy(QSizePolicy::MinimumExpanding);
