@@ -261,6 +261,7 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	reconcileButton->setAutoDefault(false);
 	markReconciledButton = topbuttons->addButton(tr("Mark all as reconciled", "Accounting context"), QDialogButtonBox::ActionRole);
 	markReconciledButton->setAutoDefault(false);
+    markReconciledButton->hide();  // Masquer le bouton
 	topbox->addWidget(topbuttons);
 	QHBoxLayout *findbox = new QHBoxLayout();
 	findbox->setSpacing(0);
@@ -408,14 +409,17 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	QSettings settings;
 	QSize dialog_size = settings.value("Ledger/size", QSize()).toSize();
 	if(settings.value("GeneralOptions/version", 0).toInt() >= 140) {
-		transactionsView->header()->restoreState(settings.value("Ledger/listState", QByteArray()).toByteArray());
+	transactionsView->header()->restoreState( 
+		settings.value("Ledger/listState", QByteArray()).toByteArray()
+		);
 	}
 	transactionsView->header()->setSectionsMovable(true);
+	transactionsView->header()->setFirstSectionMovable(true);
+		
 	b_ascending = settings.value("Ledger/ascending", false).toBool();
 	if(dialog_size.isValid()) {
-		resize(dialog_size);
+	   resize(dialog_size);
 	}
-
 	accountChanged();
 
 	if(focus_list) transactionsView->setFocus();
