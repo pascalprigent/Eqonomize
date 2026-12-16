@@ -213,7 +213,7 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 
 	// Police 10 pour la colonne Commentaires (index 7) et symbole ❌ si case R vide
 	QFont commentFont = QApplication::font();
-	commentFont.setPointSize(10);
+	commentFont.setPointSize(8);
 	setFont(7, commentFont);
 	updateCommentSymbol();
 
@@ -420,6 +420,9 @@ LedgerDialog::LedgerDialog(AssetsAccount *acc, Budget *budg, Eqonomize *parent, 
 	headers << tr("Withdrawal", "Money taken out from account");
 	headers << tr("Balance", "Noun. Balance of an account");
 	transactionsView->setHeaderLabels(headers);
+      if (QTreeWidgetItem *headerItem = transactionsView->headerItem()) {
+	  headerItem->setTextAlignment(0, Qt::AlignCenter);
+      }
 	transactionsView->setRootIsDecorated(false);
 	transactionsView->resizeColumnToContents(0);
 	updateColumnWidths();
