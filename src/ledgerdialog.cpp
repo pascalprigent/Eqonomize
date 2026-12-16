@@ -72,6 +72,9 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QSize>
+#include <QPainter>
+#include <QStyle>
+#include <QMouseEvent>
 
 extern QString htmlize_string(QString str);
 extern QColor createExpenseColor(QTreeWidgetItem *i, int = 0);
@@ -88,7 +91,8 @@ extern void setColumnStrlenWidth(QTreeWidget *w, int i, int l);
 QColor incomeColor, expenseColor;
 QColor labelIncomeColor, labelExpenseColor, labelTransferColor;
 
-// Delegate qui impose une hauteur identique à toutes les lignes du registre.
+// Delegate qui impose une hauteur identique à toutes les lignes du registre
+// et centre la case à cocher de la colonne 0 (R).
 class LedgerFixedHeightDelegate : public QStyledItemDelegate {
 public:
     explicit LedgerFixedHeightDelegate(QObject *parent = nullptr)
@@ -100,12 +104,92 @@ public:
         size.setHeight(35);
         return size;
     }
+
+    void paint(QPainter *painter,
+               const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override {
+        if (index.column() == 0 && index.data(Qt::CheckStateRole).isValid()) {
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, index);
+
+            const QWidget *widget = opt.widget;
+            QStyle *style = widget ? widget->style() : QApplication::style();
+
+            opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+            opt.text.clear();
+            opt.icon = QIcon();
+            style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+
+            QStyleOptionViewItem checkOpt(option);
+            initStyleOption(&checkOpt, index);
+            QRect indicatorRect = style->subElementRect(
+                QStyle::SE_ItemViewItemCheckIndicator, &checkOpt, widget);
+
+            indicatorRect.moveCenter(opt.rect.center());
+            checkOpt.rect = indicatorRect;
+            checkOpt.state = (checkOpt.state & ~QStyle::State_On & ~QStyle::State_Off & ~QStyle::State_NoChange);
+
+            Qt::CheckState state = static_cast<Qt::CheckState>(
+                index.data(Qt::CheckStateRole).toInt());
+            if (state == Qt::Checked) {
+                checkOpt.state |= QStyle::State_On;
+            } else if (state == Qt::PartiallyChecked) {
+                checkOpt.state |= QStyle::State_NoChange;
+            } else {
+                checkOpt.state |= QStyle::State_Off;
+            }
+
+            if (!(index.flags() & Qt::ItemIsEnabled)) {
+                checkOpt.state &= ~QStyle::State_Enabled;
+            }
+
+            style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck,
+                                 &checkOpt, painter, widget);
+            return;
+        }
+
+        QStyledItemDelegate::paint(painter, option, index);
+    }
+
+    bool editorEvent(QEvent *event,
+                     QAbstractItemModel *model,
+                     const QStyleOptionViewItem &option,
+                     const QModelIndex &index) override {
+        if (index.column() == 0 &&
+            (index.flags() & Qt::ItemIsEnabled) &&
+            (index.flags() & Qt::ItemIsUserCheckable) &&
+            index.data(Qt::CheckStateRole).isValid()) {
+            if (event->type() == QEvent::MouseButtonRelease ||
+                event->type() == QEvent::MouseButtonDblClick) {
+                QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+                if (mouseEvent->button() == Qt::LeftButton) {
+                    const QWidget *widget = option.widget;
+                    QStyle *style = widget ? widget->style() : QApplication::style();
+                    QRect indicatorRect = style->subElementRect(
+                        QStyle::SE_ItemViewItemCheckIndicator, &option, widget);
+                    indicatorRect.moveCenter(option.rect.center());
+
+                    if (indicatorRect.adjusted(-4, -4, 4, 4).contains(mouseEvent->pos())) {
+                        Qt::CheckState current = static_cast<Qt::CheckState>(
+                            index.data(Qt::CheckStateRole).toInt());
+                        Qt::CheckState next = (current == Qt::Checked)
+                            ? Qt::Unchecked : Qt::Checked;
+                        model->setData(index, next, Qt::CheckStateRole);
+                        return true;
+                    }
+                }
+            }
+        }
+        return QStyledItemDelegate::editorEvent(event, model, option, index);
+    }
 };
 
 class LedgerListViewItem : public QTreeWidgetItem, public QObject {
 	protected:
 		Transaction *o_trans;
 		SplitTransaction *o_split;
+		QString raw_comment;
+		void updateCommentSymbol();
 	public:
 		LedgerListViewItem(Transaction *trans, SplitTransaction *split, QTreeWidget *parent, QString, QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString(), QString = QString());
 		void setReconciled(int, int);
@@ -119,14 +203,20 @@ class LedgerListViewItem : public QTreeWidgetItem, public QObject {
 		int b_reconciled;
 };
 
-LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *split, QTreeWidget *parent, QString s1, QString s2, QString s3, QString s4, QString s5, QString s6, QString s7, QString s8, QString s9, QString s10, QString s11) : QTreeWidgetItem(parent), o_trans(trans), o_split(split), b_other_account(false), b_reconciled(-1) {
+LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *split, QTreeWidget *parent, QString s1, QString s2, QString s3, QString s4, QString s5, QString s6, QString s7, QString s8, QString s9, QString s10, QString s11) : QTreeWidgetItem(parent), o_trans(trans), o_split(split), raw_comment(s7), b_other_account(false), b_reconciled(-1) {
 	setText(1, s1);
 	setText(2, s2);
 	setText(3, s3);
 	setText(4, s4);
 	setText(5, s5);
 	setText(6, s6);
-	setText(7, s7);
+
+	// Police 10 pour la colonne Commentaires (index 7) et symbole ❌ si case R vide
+	QFont commentFont = QApplication::font();
+	commentFont.setPointSize(10);
+	setFont(7, commentFont);
+	updateCommentSymbol();
+
     // Augmenter la taille de police uniquement pour la colonne Étiquettes
     QFont tagFont = QApplication::font();
     tagFont.setPointSize(13);
@@ -149,6 +239,15 @@ LedgerListViewItem::LedgerListViewItem(Transaction *trans, SplitTransaction *spl
 		setForeground(10, expenseColor);
 	}
 }
+void LedgerListViewItem::updateCommentSymbol() {
+	const QString crossSymbol = QString::fromUtf8("\xE2\x9D\x8C"); // ❌
+	if(b_reconciled == 0) {
+		if(raw_comment.isEmpty()) setText(7, crossSymbol);
+		else setText(7, crossSymbol + QStringLiteral(" ") + raw_comment);
+	} else {
+		setText(7, raw_comment);
+	}
+}
 void LedgerListViewItem::setReconciled(int b, int mark) {
 	b_reconciled = b;
 	if(b < 0) {
@@ -158,6 +257,7 @@ void LedgerListViewItem::setReconciled(int b, int mark) {
 	} else {
 		setCheckState(0, Qt::Unchecked);
 	}
+	updateCommentSymbol();
 	updateMark(mark);
 }
 void LedgerListViewItem::updateMark(int mark) {
